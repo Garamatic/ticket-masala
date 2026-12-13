@@ -76,9 +76,16 @@ public class EnrichmentBackgroundService : BackgroundService
             }
 
             // Adjust priority if critical (simple boost)
-            if (label == "Critical" || label == "High")
+            //
+            // AI-08: title and description are written by the submitting citizen,
+            // so keyword-matched prose must not be able to escalate a ticket of
+            // its own accord. The boost is capped at the "Medium" band; anything
+            // above that is a staff decision. SetPriorityScore also keeps the
+            // 0-100 invariant, which a direct field write bypassed.
+            const double ProsePriorityCeiling = 20.0;
+            if ((label == "Critical" || label == "High") && ticket.PriorityScore < ProsePriorityCeiling)
             {
-                ticket.PriorityScore = Math.Max(ticket.PriorityScore, score * 10);
+                ticket.SetPriorityScore(Math.Min(Math.Max(ticket.PriorityScore, score * 10), ProsePriorityCeiling));
             }
 
             _logger.LogInformation("Sentiment Analysis for Ticket {TicketId}: {Label} (Score: {Score})", workItem.TicketId, label, score);

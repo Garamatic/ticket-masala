@@ -936,7 +936,6 @@
 </div>
 
 @section Scripts {
-<script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
 <script>
     // ─── Elements ───
     const chatHistory = document.getElementById('chatHistory');
@@ -951,7 +950,10 @@
 
     // ─── State ───
     const ticketId = '@(ViewBag.TicketId?.ToString() ?? "")';
-    const agenticUrl = window.__AGENTIC_URL__ || 'http://localhost:3001';
+    // Same-origin: the browser never talks to the agent directly. The API key
+    // stays on the server (AgentProxyController), because a key in this page is a
+    // key in every visitor's DevTools.
+    const agentApi = '/api/agent';
     let currentThreadId = localStorage.getItem('agentchat_thread_id') || ('web-' + Math.random().toString(36).slice(2, 10));
     let isTyping = false;
     let currentEventSource = null;
@@ -1008,31 +1010,12 @@
     }
 
     // ─── Render Markdown ───
+    // AI-01: agent output derives from untrusted ticket text. This used to be a
+    // hand-rolled blocklist (strip <script>, strip on* attributes) which an
+    // <iframe srcdoc> or an entity-encoded javascript: href walks straight past.
+    // Allowlist sanitisation lives in /js/ai-render.js.
     function renderMarkdown(text) {
-        if (typeof marked === 'undefined') return escapeHtml(text);
-        try {
-            const raw = marked.parse(text);
-            const template = document.createElement('template');
-            template.innerHTML = raw;
-            const content = template.content;
-            content.querySelectorAll('script').forEach(el => el.remove());
-            content.querySelectorAll('*').forEach(el => {
-                Array.from(el.attributes).forEach(attr => {
-                    if (attr.name.startsWith('on')) el.removeAttribute(attr.name);
-                });
-                if (el.tagName === 'A') {
-                    const href = el.getAttribute('href');
-                    if (href && (/^javascript:/i.test(href) || /^data:/i.test(href))) {
-                        el.removeAttribute('href');
-                    }
-                }
-            });
-            const wrapper = document.createElement('div');
-            wrapper.appendChild(content.cloneNode(true));
-            return wrapper.innerHTML;
-        } catch (e) {
-            return escapeHtml(text);
-        }
+        return window.renderAiMarkdown(text);
     }
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -1167,7 +1150,7 @@
         let currentAgentText = '';
 
         try {
-            const response = await fetch(`${agenticUrl}/agent/chat/stream`, {
+            const response = await fetch(`${agentApi}/chat/stream`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ message, thread_id: currentThreadId, model: selectedModel })
@@ -1331,7 +1314,7 @@
     // ─── Sidebar: Thread Management ───
     async function loadThreads() {
         try {
-            const resp = await fetch(`${agenticUrl}/agent/threads`);
+            const resp = await fetch(`${agentApi}/threads`);
             if (!resp.ok) return;
             const data = await resp.json();
             const threads = data.threads || [];
@@ -1398,7 +1381,7 @@
 
         // Load messages
         try {
-            const resp = await fetch(`${agenticUrl}/agent/threads/${encodeURIComponent(threadId)}`);
+            const resp = await fetch(`${agentApi}/threads/${encodeURIComponent(threadId)}`);
             if (resp.ok) {
                 const data = await resp.json();
                 const msgs = data.messages || [];
@@ -1440,7 +1423,7 @@
     async function deleteThread(threadId) {
         if (!confirm('Delete this conversation?')) return;
         try {
-            const resp = await fetch(`${agenticUrl}/agent/threads/${encodeURIComponent(threadId)}`, {
+            const resp = await fetch(`${agentApi}/threads/${encodeURIComponent(threadId)}`, {
                 method: 'DELETE'
             });
             if (resp.ok) {

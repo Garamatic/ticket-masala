@@ -108,7 +108,6 @@ else
 </div>
 
 @section Scripts {
-    <script src="~/lib/marked/marked.min.js"></script>
     <script>
         // SECURITY: HTML escape helper to prevent XSS
         function escapeHtml(text) {
@@ -137,9 +136,9 @@ else
                 const data = await response.json();
 
                 if (data.success) {
-                    // SECURITY: Sanitize content before rendering to prevent XSS
-                    const roadmapContent = typeof marked !== 'undefined' ? marked.parse(data.roadmap) : escapeHtml(data.roadmap);
-                    content.innerHTML = roadmapContent;
+                    // SECURITY: the roadmap is model output over untrusted project and
+                    // ticket text, so it is sanitised through renderAiMarkdown (AI-01).
+                    content.innerHTML = renderAiMarkdown(data.roadmap || '');
                 } else {
                     content.innerHTML = `<div class="text-danger"><i class="fas fa-exclamation-circle"></i> Error: ${escapeHtml(data.message || 'Unknown error')}</div>`;
                 }

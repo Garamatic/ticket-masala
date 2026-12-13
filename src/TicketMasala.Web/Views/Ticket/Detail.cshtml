@@ -461,7 +461,6 @@
 </div>
 
 @section Scripts {
-<script src="~/lib/marked/marked.min.js"></script>
 <script src="~/js/ticket-detail.js" asp-append-version="true"></script>
 <script>
     // SECURITY: HTML escape helper to prevent XSS in error messages
@@ -499,16 +498,10 @@
             }
 
             if (data?.success) {
-                // SECURITY: Parse markdown safely - escape HTML first, then parse markdown
-                // Note: marked.parse with sanitize option if available, otherwise we trust the AI output
-                // is properly sanitized on the server side
-                if (typeof marked !== 'undefined' && data.summary) {
-                    // Use DOMPurify if available, otherwise rely on marked's built-in sanitization
-                    const parsed = marked.parse(data.summary, { sanitize: true });
-                    content.innerHTML = parsed;
-                } else {
-                    content.textContent = data.summary || '';
-                }
+                // SECURITY: the summary is model output derived from untrusted ticket
+                // text, so it is sanitised through renderAiMarkdown (AI-01). marked's
+                // `sanitize` option was removed in v5 and did nothing here.
+                content.innerHTML = renderAiMarkdown(data.summary || '');
             } else {
                 const message = data?.message ?? 'Failed to generate summary.';
                 content.innerHTML = `<div class="text-danger"><i class="fas fa-exclamation-circle"></i> Error: ${escapeHtml(message)}</div>`;

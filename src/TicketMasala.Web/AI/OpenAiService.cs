@@ -114,6 +114,11 @@ public sealed class OpenAiService : IOpenAiService
         ValidateInput(userMessage, MaxQueryLength, nameof(userMessage));
         ValidateInput(systemPrompt, MaxSystemPromptLength, nameof(systemPrompt));
 
+        // AI-05: the system prompt is trusted configuration, the user message is
+        // captured ticket/citizen text. Frame the latter and state the contract.
+        systemPrompt += "\n\n" + UntrustedContent.SystemInstruction;
+        userMessage = UntrustedContent.Wrap(userMessage);
+
         var model = fastResponse ? _fastModel : _qualityModel;
         var cacheKey = ComputeCacheKey(model, systemPrompt, userMessage);
 
@@ -266,29 +271,27 @@ public sealed class OpenAiService : IOpenAiService
             throw new ArgumentException($"Input exceeds maximum length of {maxLength} characters.", paramName);
         }
 
-        // Basic prompt injection detection
-        var dangerousPatterns = new[] { "<script", "javascript:", "ignore previous", "ignore all previous", "disregard" };
-        foreach (var pattern in dangerousPatterns)
-        {
-            if (input.Contains(pattern, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException($"Input contains potentially dangerous content pattern: '{pattern}'", paramName);
-            }
-        }
+        // AI-05: the keyword denylist that used to live here was removed. It
+        // blocked legitimate prose ("please disregard the earlier invoice") and
+        // missed trivial respellings, so it read as a control without being one.
+        // Untrusted text is framed as data instead; see UntrustedContent.
     }
 
     private static string CreatePrompt(string query, OpenAIPrompts promptType)
     {
-        return promptType switch
+        // AI-05: the query arrives from ticket text, so it is framed as data.
+        var content = UntrustedContent.Wrap(query);
+        var body = promptType switch
         {
-            OpenAIPrompts.Normal => query,
-            OpenAIPrompts.Steps => $"Please explain step by step: {query}",
-            OpenAIPrompts.Quick => $"Provide a concise answer for: {query}",
-            OpenAIPrompts.Detailed => $"Provide a detailed and thorough explanation of: {query}",
-            OpenAIPrompts.ProsCons => $"List the pros and cons of: {query}",
-            OpenAIPrompts.Summary => $"Summarize the key points about: {query}",
-            _ => query
+            OpenAIPrompts.Normal => content,
+            OpenAIPrompts.Steps => $"Please explain step by step:\n{content}",
+            OpenAIPrompts.Quick => $"Provide a concise answer for:\n{content}",
+            OpenAIPrompts.Detailed => $"Provide a detailed and thorough explanation of:\n{content}",
+            OpenAIPrompts.ProsCons => $"List the pros and cons of:\n{content}",
+            OpenAIPrompts.Summary => $"Summarize the key points about:\n{content}",
+            _ => content
         };
+        return UntrustedContent.SystemInstruction + "\n\n" + body;
     }
 
     private async Task<string> CallOpenRouterAsync(string model, string prompt, CancellationToken cancellationToken)

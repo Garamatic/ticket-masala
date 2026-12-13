@@ -200,11 +200,13 @@ public sealed class OpenAIGenerationAdapter : IAIGenerationPort
         AIOperationConfig config, AICompletionRequest request)
     {
         var systemPrompt = config.SystemTemplate
-            .Replace("{directive}", request.Directive ?? "", StringComparison.OrdinalIgnoreCase);
+            .Replace("{directive}", request.Directive ?? "", StringComparison.OrdinalIgnoreCase)
+            + "\n\n" + UntrustedContent.SystemInstruction;
 
+        // AI-05: ticket and citizen text is framed as data, never spliced in bare.
         var userPrompt = config.UserTemplate != null
-            ? config.UserTemplate.Replace("{content}", request.Content, StringComparison.OrdinalIgnoreCase)
-            : request.Content;
+            ? config.UserTemplate.Replace("{content}", UntrustedContent.Wrap(request.Content), StringComparison.OrdinalIgnoreCase)
+            : UntrustedContent.Wrap(request.Content);
 
         return (systemPrompt, userPrompt);
     }
@@ -231,14 +233,11 @@ public sealed class OpenAIGenerationAdapter : IAIGenerationPort
             throw new ArgumentException($"Input exceeds maximum length of {maxLength} characters.", paramName);
         }
 
-        var dangerousPatterns = new[] { "<script", "javascript:", "ignore previous", "ignore all previous", "disregard" };
-        foreach (var pattern in dangerousPatterns)
-        {
-            if (input.Contains(pattern, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException($"Input contains potentially dangerous content pattern: '{pattern}'", paramName);
-            }
-        }
+        // AI-05: the keyword denylist that used to live here was removed. It
+        // blocked legitimate prose and missed trivial respellings, so it read as
+        // a control without being one. Untrusted text is framed as data in
+        // BuildPrompts instead; see UntrustedContent for what actually contains
+        // a successful injection.
     }
 
     private async Task<string> CallOpenRouterAsync(

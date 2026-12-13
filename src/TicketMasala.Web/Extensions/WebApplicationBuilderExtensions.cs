@@ -201,13 +201,38 @@ public static class WebApplicationBuilderExtensions
         builder.Services.AddEndpointsApiExplorer();
 
         // Forwarded Headers
+        //
+        // The trust list is empty by default and that is deliberate: these headers
+        // decide the client address, and the rate limiters partition on it. Trusting
+        // every proxy (or the implicit loopback default) would let any caller set
+        // X-Forwarded-For and pick its own partition, which is a bypass wearing a
+        // configuration's clothes (VULN-44 residual).
+        //
+        // Behind the demo tunnel the operator names the proxy in
+        // `ForwardedHeaders:KnownProxies`; until then the header is ignored and every
+        // caller behind the tunnel shares the proxy's partition.
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
                                        Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
+
         });
+
+        // Read at options-resolution time rather than here, so configuration that
+        // arrives later (test hosts, environment overrides) is honoured.
+        builder.Services.AddOptions<ForwardedHeadersOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+            {
+                foreach (var entry in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? Array.Empty<string>())
+                {
+                    if (System.Net.IPAddress.TryParse(entry, out var proxy))
+                    {
+                        options.KnownProxies.Add(proxy);
+                    }
+                }
+            });
 
         // View Location Expander for multi-tenancy
         builder.Services.Configure<RazorViewEngineOptions>(options =>

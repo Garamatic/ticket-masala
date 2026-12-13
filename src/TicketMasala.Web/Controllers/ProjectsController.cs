@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using TicketMasala.Domain.Common;
 using TicketMasala.Domain.Entities;
@@ -349,6 +350,7 @@ public class ProjectsController : Controller
         }
     }
     [HttpPost]
+    [EnableRateLimiting("ai")]
     public async Task<IActionResult> GenerateAiRoadmap(Guid projectId)
     {
         var project = await _projectReadService.GetProjectDetailsAsync(projectId);

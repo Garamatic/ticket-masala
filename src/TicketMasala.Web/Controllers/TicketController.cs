@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using TicketMasala.Domain.Common;
 using TicketMasala.Domain.Configuration;
@@ -65,6 +66,7 @@ public class TicketController : Controller
     }
 
     [HttpPost]
+    [EnableRateLimiting("ai")]
     public async Task<IActionResult> GenerateAiSummary(Guid ticketId)
     {
         try

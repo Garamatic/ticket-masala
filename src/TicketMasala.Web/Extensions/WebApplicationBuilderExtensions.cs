@@ -264,40 +264,74 @@ public static class WebApplicationBuilderExtensions
     private static WebApplicationBuilder AddMasalaSecurity(this WebApplicationBuilder builder)
     {
         // Rate Limiting
+        //
+        // The budgets are read from configuration so a test environment can run a
+        // realistic suite without draining a bucket meant for human traffic
+        // (VULN-44 made the limits effective; before that they were inert and
+        // nothing depended on the numbers). Defaults are the values the demo and
+        // production run with.
+        var loginPermitLimit = builder.Configuration.GetValue("RateLimit:Login:PermitLimit", 5);
+        var aiPermitLimit = builder.Configuration.GetValue("RateLimit:Ai:PermitLimit", 10);
+        var externalSubmissionPermitLimit =
+            builder.Configuration.GetValue("RateLimit:ExternalSubmission:PermitLimit", 3);
+        var apiPermitLimit = builder.Configuration.GetValue("RateLimit:Api:PermitLimit", 100);
+        var generalTokenLimit = builder.Configuration.GetValue("RateLimit:General:TokenLimit", 50);
+
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status429TooManyRequests;
 
             options.AddFixedWindowLimiter("api", opt =>
             {
-                opt.PermitLimit = 100;
+                opt.PermitLimit = apiPermitLimit;
                 opt.Window = TimeSpan.FromMinutes(1);
                 opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
                 opt.QueueLimit = 10;
             });
 
-            options.AddSlidingWindowLimiter("login", opt =>
-            {
-                opt.PermitLimit = 5;
-                opt.Window = TimeSpan.FromMinutes(15);
-                opt.SegmentsPerWindow = 3;
-                opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                opt.QueueLimit = 0;
-            });
+            // Login attempts, partitioned per client address. A named limiter with
+            // no partition shares one bucket between every caller, so five failed
+            // logins anywhere would lock the login page for everyone — a denial of
+            // service wearing a control's clothes. Partitioning keeps the cap on
+            // the attacker.
+            options.AddPolicy("login", context =>
+                RateLimitPartition.GetSlidingWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = loginPermitLimit,
+                        Window = TimeSpan.FromMinutes(15),
+                        SegmentsPerWindow = 3,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                    }));
 
             options.AddTokenBucketLimiter("general", opt =>
             {
-                opt.TokenLimit = 50;
+                opt.TokenLimit = generalTokenLimit;
                 opt.TokensPerPeriod = 10;
                 opt.ReplenishmentPeriod = TimeSpan.FromSeconds(10);
                 opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
                 opt.QueueLimit = 5;
             });
 
+            // AI generation (AI-07). Each click on "Generate summary" or
+            // "Generate roadmap" is one model call that costs money, so the cap is
+            // on total calls rather than on requests in general. Fixed window, no
+            // queue: a caller over the limit gets 429 and can retry later, which is
+            // the correct answer for a spend ceiling.
+            options.AddFixedWindowLimiter("ai", opt =>
+            {
+                opt.PermitLimit = aiPermitLimit;
+                opt.Window = TimeSpan.FromMinutes(10);
+                opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+                opt.QueueLimit = 0;
+            });
+
             // Strict limiter for external ticket submissions (anti-spam)
             options.AddFixedWindowLimiter("ExternalSubmission", opt =>
             {
-                opt.PermitLimit = 3;
+                opt.PermitLimit = externalSubmissionPermitLimit;
                 opt.Window = TimeSpan.FromMinutes(5);
                 opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
                 opt.QueueLimit = 0;

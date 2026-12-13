@@ -56,9 +56,12 @@ public static class WebApplicationExtensions
             app.UseHsts();
         }
 
-        // Security & Rate Limiting
+        // Security headers only. The rate limiter is deliberately NOT here: it has
+        // to run after UseRouting, because endpoint-specific policies are read from
+        // the selected endpoint's metadata. Registering it before UseRouting meant
+        // no endpoint was selected yet, so every [EnableRateLimiting] policy was
+        // silently ignored (VULN-44). Program.cs installs it after UseAuthorization.
         app.UseSecurityHeaders();
-        app.UseRateLimiter();
 
         // Request logging
         app.UseMiddleware<RequestLoggingMiddleware>();

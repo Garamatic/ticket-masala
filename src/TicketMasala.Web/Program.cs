@@ -190,6 +190,10 @@ app.UseMasalaCore(app.Environment);
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Rate limiting (VULN-44). Must come after routing and authentication so the
+// endpoint — and therefore its [EnableRateLimiting] policy — is known.
+app.UseRateLimiter();
+
 
 // /metrics scrape guard (T-52). Published on 0.0.0.0, the endpoint was readable by
 // anyone who could reach the host. Require the shared token Prometheus sends as a

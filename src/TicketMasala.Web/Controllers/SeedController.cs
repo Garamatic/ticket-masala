@@ -7,7 +7,8 @@ using TicketMasala.Domain.Entities;
 using TicketMasala.Web.Data;
 
 namespace TicketMasala.Web.Controllers;
-// Seed controller only accessible in Development environment
+// Seed controller only accessible to Admins in Development environment
+[Authorize(Roles = "Admin")]
 public class SeedController : Controller
 {
     private readonly DbSeeder _seeder;
@@ -30,7 +31,8 @@ public class SeedController : Controller
         _context = context;
     }
 
-    [HttpGet]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> RunSeed()
     {
         // Only allow in development environment
@@ -47,68 +49,7 @@ public class SeedController : Controller
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error seeding database");
-            return Content($"Error seeding database: {ex.Message}\n\nInner Exception: {ex.InnerException?.Message}\n\nStack Trace: {ex.StackTrace}");
-        }
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> DeleteAllUsers()
-    {
-        if (!_env.IsDevelopment())
-        {
-            return NotFound();
-        }
-
-        try
-        {
-            var users = await _userManager.Users.ToListAsync();
-            var count = users.Count;
-
-            foreach (var user in users)
-            {
-                await _userManager.DeleteAsync(user);
-            }
-
-            return Content($"Deleted {count} users successfully! Now go to /Seed/Index to create test accounts.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error deleting users");
-            return Content($"Error: {ex.Message}");
-        }
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> ResetDatabase()
-    {
-        if (!_env.IsDevelopment())
-        {
-            return NotFound();
-        }
-
-        try
-        {
-            // Delete all users
-            var users = await _userManager.Users.ToListAsync();
-            foreach (var user in users)
-            {
-                await _userManager.DeleteAsync(user);
-            }
-
-            // Delete all projects and tickets
-            _context.Tickets.RemoveRange(_context.Tickets);
-            _context.Projects.RemoveRange(_context.Projects);
-            await _context.SaveChangesAsync();
-
-            // Seed new data
-            await _seeder.SeedAsync();
-
-            return Content("Database reset and seeded successfully! You can now login with the test accounts.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error resetting database");
-            return Content($"Error: {ex.Message}\n\n{ex.StackTrace}");
+            return StatusCode(500, "Error seeding database. Check server logs for details.");
         }
     }
 

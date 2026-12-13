@@ -66,7 +66,7 @@ public static class WebApplicationBuilderExtensions
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.AllowedForNewUsers = true;
             options.User.RequireUniqueEmail = true;
-            options.SignIn.RequireConfirmedEmail = false;
+            options.SignIn.RequireConfirmedEmail = true;
         })
             .AddEntityFrameworkStores<MasalaDbContext>()
             .AddDefaultTokenProviders()
@@ -81,12 +81,17 @@ public static class WebApplicationBuilderExtensions
         builder.Services.AddAuthorization(options =>
         {
             options.AddPolicy("AllowAnonymous", policy => policy.RequireAssertion(_ => true));
-            if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
-            {
-                options.FallbackPolicy = new AuthorizationPolicyBuilder()
-                    .RequireAuthenticatedUser()
-                    .Build();
-            }
+
+            // Secure by default in *every* environment. The fallback used to be
+            // skipped in Development and Testing, which made the demo deployment
+            // (ASPNETCORE_ENVIRONMENT=Development) serve every controller that
+            // lacked an attribute anonymously — including full CRUD on
+            // /api/v1/work-containers. Endpoints that are genuinely public now say
+            // so with [AllowAnonymous] (PortalsApiController, CultureController),
+            // so the default protects the rest wherever it runs.
+            options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .Build();
         });
 
         builder.Services.ConfigureApplicationCookie(options =>
@@ -170,14 +175,22 @@ public static class WebApplicationBuilderExtensions
     /// </summary>
     private static WebApplicationBuilder AddMasalaInfrastructure(this WebApplicationBuilder builder)
     {
+        // Portal sessions: HMAC-signed login links + HttpOnly session cookie.
+        builder.Services.AddSingleton<TicketMasala.Web.Security.IPortalSessionService,
+            TicketMasala.Web.Security.PortalSessionService>();
+
         // Domain Events Infrastructure
         builder.Services.AddDomainEvents();
 
-        // CORS
+        // CORS — restrict to configured origins (no wildcard origin)
+        var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            ?? ["http://localhost:8093", "http://localhost:5000", "https://localhost:5001"];
         builder.Services.AddCors(options =>
         {
-            options.AddPolicy("AllowAll",
-                b => b.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+            options.AddPolicy("AllowAll", b => b
+                .WithOrigins(allowedOrigins)
+                .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                .WithHeaders("Content-Type", "Authorization", "X-Api-Key", "X-Requested-With"));
         });
 
         // Health Checks

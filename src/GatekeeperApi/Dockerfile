@@ -6,12 +6,13 @@ WORKDIR /src
 COPY ["src/GatekeeperApi/GatekeeperApi.csproj", "GatekeeperApi/"]
 COPY ["src/TicketMasala.Domain/TicketMasala.Domain.csproj", "TicketMasala.Domain/"]
 COPY ["src/RabbitMqConnector/RabbitMqConnector/RabbitMqConnector.csproj", "RabbitMqConnector/RabbitMqConnector/"]
-RUN dotnet restore "GatekeeperApi/GatekeeperApi.csproj" -r linux-x64
+# Portable publish: a hardcoded -r linux-x64 breaks arm64 hosts at startup
+RUN dotnet restore "GatekeeperApi/GatekeeperApi.csproj"
 
 # Copy everything and publish
 COPY src/ .
 WORKDIR "/src/GatekeeperApi"
-RUN dotnet publish "GatekeeperApi.csproj" -c Release -r linux-x64 -o /app/publish /p:UseAppHost=false /p:DebugSymbols=false /p:DebugType=none --no-restore
+RUN dotnet publish "GatekeeperApi.csproj" -c Release -o /app/publish /p:UseAppHost=false /p:DebugSymbols=false /p:DebugType=none --no-restore
 
 # Build a minimal healthcheck probe (no shell/curl in chiseled images)
 WORKDIR /tmp/healthcheck

@@ -7,14 +7,9 @@ namespace TicketMasala.Tests.Middleware;
 
 public class SecurityHeadersMiddlewareTests
 {
-    private static IConfiguration GetEmptyConfiguration()
-    {
-        return new ConfigurationBuilder().Build();
-    }
-
     private static SecurityHeadersMiddleware CreateMiddleware(RequestDelegate next)
     {
-        return new SecurityHeadersMiddleware(next, GetEmptyConfiguration());
+        return new SecurityHeadersMiddleware(next);
     }
 
     [Fact(DisplayName = "InvokeAsync adds Content-Security-Policy header")]
@@ -131,24 +126,23 @@ public class SecurityHeadersMiddlewareTests
         Assert.True(nextCalled);
     }
 
-    [Fact(DisplayName = "InvokeAsync includes Agentic URL in connect-src when configured")]
-    public async Task InvokeAsync_Includes_Agentic_Url_In_Connect_Src()
+    [Fact(DisplayName = "connect-src is same-origin only: the chat page reaches the agent through the server")]
+    public async Task InvokeAsync_Connect_Src_Is_Self_Only()
     {
         // Arrange
         var context = new DefaultHttpContext();
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                { "Agentic:ApiUrl", "https://agent.example.com/" }
-            })
-            .Build();
-        var middleware = new SecurityHeadersMiddleware(next: (innerHttpContext) => Task.CompletedTask, config);
+        var middleware = CreateMiddleware(next: (innerHttpContext) => Task.CompletedTask);
 
         // Act
         await middleware.InvokeAsync(context);
 
-        // Assert
+        // Assert: no cross-origin connect is allowed. The chat page calls
+        // /api/agent/* on this origin and AgentProxyController adds the key, so
+        // allowing an agent origin here would only widen the policy. Re-widening
+        // it would let a page script talk to the agent directly again.
         var csp = context.Response.Headers["Content-Security-Policy"].ToString();
-        Assert.Contains("connect-src 'self' https://agent.example.com", csp);
+        Assert.Contains("connect-src 'self'", csp);
+        Assert.DoesNotContain("http://localhost:3001", csp);
+        Assert.DoesNotContain("https://", csp.Split(';').First(part => part.Trim().StartsWith("connect-src")));
     }
 }

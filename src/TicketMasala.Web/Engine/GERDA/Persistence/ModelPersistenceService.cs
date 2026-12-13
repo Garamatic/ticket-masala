@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.ML;
 
 namespace TicketMasala.Web.Engine.GERDA.Persistence;
@@ -47,9 +48,12 @@ public class ModelInfo
 /// </summary>
 public class ModelPersistenceService : IModelPersistenceService
 {
+    private static readonly Regex SafeSegmentRegex = new(@"^[a-zA-Z0-9_-]+$", RegexOptions.Compiled);
+
     private readonly MLContext _mlContext;
     private readonly ILogger<ModelPersistenceService> _logger;
     private readonly string _modelsPath;
+    private readonly string _modelsRootWithSep;
 
     public ModelPersistenceService(
         MLContext mlContext,
@@ -58,7 +62,8 @@ public class ModelPersistenceService : IModelPersistenceService
     {
         _mlContext = mlContext;
         _logger = logger;
-        _modelsPath = Path.Combine(environment.ContentRootPath, "models");
+        _modelsPath = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "models"));
+        _modelsRootWithSep = _modelsPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
         // Ensure models directory exists
         if (!Directory.Exists(_modelsPath))
@@ -68,16 +73,51 @@ public class ModelPersistenceService : IModelPersistenceService
         }
     }
 
+    private static string ValidateSegment(string value, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !SafeSegmentRegex.IsMatch(value))
+        {
+            throw new ArgumentException($"Invalid path segment for {paramName}.", paramName);
+        }
+
+        return value;
+    }
+
+    private string ResolveDomainPath(string domain)
+    {
+        var safeDomain = ValidateSegment(domain, nameof(domain));
+        var fullPath = Path.GetFullPath(Path.Combine(_modelsPath, safeDomain));
+        if (!fullPath.StartsWith(_modelsRootWithSep, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Resolved domain path escapes models root.", nameof(domain));
+        }
+
+        return fullPath;
+    }
+
+    private string ResolveModelFilePath(string domain, string modelName, string extension)
+    {
+        var domainPath = ResolveDomainPath(domain);
+        var safeModel = ValidateSegment(modelName, nameof(modelName));
+        var fullPath = Path.GetFullPath(Path.Combine(domainPath, $"{safeModel}{extension}"));
+        if (!fullPath.StartsWith(_modelsRootWithSep, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Resolved model path escapes models root.", nameof(modelName));
+        }
+
+        return fullPath;
+    }
+
     public async Task SaveModelAsync(ITransformer model, string modelName, string domainId, string? configVersion = null)
     {
-        var domainPath = Path.Combine(_modelsPath, domainId);
+        var domainPath = ResolveDomainPath(domainId);
         if (!Directory.Exists(domainPath))
         {
             Directory.CreateDirectory(domainPath);
         }
 
-        var modelPath = Path.Combine(domainPath, $"{modelName}.zip");
-        var metadataPath = Path.Combine(domainPath, $"{modelName}.meta.json");
+        var modelPath = ResolveModelFilePath(domainId, modelName, ".zip");
+        var metadataPath = ResolveModelFilePath(domainId, modelName, ".meta.json");
 
         // Save the model
         _mlContext.Model.Save(model, null, modelPath);
@@ -105,7 +145,7 @@ public class ModelPersistenceService : IModelPersistenceService
 
     public ITransformer? LoadModel(string modelName, string domainId)
     {
-        var modelPath = Path.Combine(_modelsPath, domainId, $"{modelName}.zip");
+        var modelPath = ResolveModelFilePath(domainId, modelName, ".zip");
 
         if (!File.Exists(modelPath))
         {
@@ -128,7 +168,7 @@ public class ModelPersistenceService : IModelPersistenceService
 
     public ModelInfo? GetModelInfo(string modelName, string domainId)
     {
-        var metadataPath = Path.Combine(_modelsPath, domainId, $"{modelName}.meta.json");
+        var metadataPath = ResolveModelFilePath(domainId, modelName, ".meta.json");
 
         if (!File.Exists(metadataPath))
         {
@@ -149,7 +189,7 @@ public class ModelPersistenceService : IModelPersistenceService
 
     public IEnumerable<ModelInfo> ListModels(string domainId)
     {
-        var domainPath = Path.Combine(_modelsPath, domainId);
+        var domainPath = ResolveDomainPath(domainId);
 
         if (!Directory.Exists(domainPath))
         {

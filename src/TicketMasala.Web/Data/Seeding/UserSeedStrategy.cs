@@ -112,6 +112,9 @@ public class UserSeedStrategy : ISeedStrategy
             return;
         }
 
+        var created = 0;
+        var rejected = new List<string>();
+
         foreach (var userDto in users)
         {
             var user = await _userManager.FindByNameAsync(userDto.UserName);
@@ -134,11 +137,13 @@ public class UserSeedStrategy : ISeedStrategy
                 if (result.Succeeded)
                 {
                     await _userManager.AddToRoleAsync(user, role);
+                    created++;
                     _logger.LogInformation("Created {Role} user: {Email}", role, user.Email);
                 }
                 else
                 {
                     var errorList = result.Errors?.Select(e => e.Description) ?? Array.Empty<string>();
+                    rejected.Add($"{user.Email}: {string.Join(", ", errorList)}");
                     _logger.LogError("Failed to create {Role} user {Email}: {Errors}",
                         role, user.Email, string.Join(", ", errorList));
                 }
@@ -156,6 +161,16 @@ public class UserSeedStrategy : ISeedStrategy
                     await _userManager.AddToRoleAsync(user, role);
                 }
             }
+        }
+
+        // A rejected password used to leave the stack with zero accounts while
+        // this method still reported success. Fail loudly instead: an empty demo
+        // that looks seeded is worse than a startup error.
+        if (created == 0 && rejected.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Could not create any {role} user. The seeded password is probably rejected by the " +
+                $"Identity policy (length 8, upper, lower, digit, symbol). Rejections: {string.Join("; ", rejected)}");
         }
     }
 

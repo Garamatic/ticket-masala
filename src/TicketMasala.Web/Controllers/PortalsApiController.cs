@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TicketMasala.Domain.Common; // Added
 using TicketMasala.Domain.Entities;
@@ -7,7 +8,9 @@ using TicketMasala.Web.Abstractions;
 using TicketMasala.Web.Configuration;
 using TicketMasala.Web.Data;
 using TicketMasala.Web.Engine.GERDA.Configuration;
+using TicketMasala.Web.Engine.Core;
 using TicketMasala.Web.Repositories;
+using TicketMasala.Web.Security;
 using TicketMasala.Web.ViewModels.Portal;
 
 namespace TicketMasala.Web.Controllers;
@@ -21,6 +24,9 @@ namespace TicketMasala.Web.Controllers;
 [AllowAnonymous]
 public class PortalsApiController : ControllerBase
 {
+    /// <summary>Priority a citizen submission is filed at; never client-supplied (VULN-43).</summary>
+    private const int DefaultPortalPriorityScore = 5;
+
 
     private readonly ITicketRepository _ticketRepository;
     private readonly IUserRepository _userRepository;
@@ -31,6 +37,14 @@ public class PortalsApiController : ControllerBase
     private readonly IWebHostEnvironment _environment;
     private readonly ISystemClock _clock;
     private readonly IConfiguration _configuration;
+    private readonly IPortalSessionService _portalSessions;
+    private readonly IEmailService _emailService;
+
+    /// <summary>Cookie holding the signed portal session. HttpOnly: script cannot read it.</summary>
+    public const string SessionCookieName = "portal_session";
+
+    private static readonly TimeSpan LoginTokenLifetime = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(2);
 
     public PortalsApiController(
         ITicketRepository ticketRepository,
@@ -41,7 +55,9 @@ public class PortalsApiController : ControllerBase
         ILogger<PortalsApiController> logger,
         IWebHostEnvironment environment,
         ISystemClock clock,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IPortalSessionService portalSessions,
+        IEmailService emailService)
     {
         _ticketRepository = ticketRepository;
         _userRepository = userRepository;
@@ -52,22 +68,36 @@ public class PortalsApiController : ControllerBase
         _environment = environment;
         _clock = clock;
         _configuration = configuration;
+        _portalSessions = portalSessions;
+        _emailService = emailService;
     }
 
     /// <summary>
     /// Validates the X-Portal-Secret header against the configured secret.
-    /// Returns true if valid or if no secret is configured (dev mode).
+    /// Fails closed: an unconfigured secret denies the lookup instead of
+    /// allowing everyone, and the comparison is constant-time.
     /// </summary>
     private bool ValidatePortalSecret()
     {
         var configuredSecret = _configuration["Portal:Secret"];
         if (string.IsNullOrEmpty(configuredSecret))
-            return true; // No secret configured = dev mode, allow all
+        {
+            _logger.LogError(
+                "Portal:Secret is not configured; refusing portal ticket lookups. " +
+                "Set Portal__Secret (see demo/docs/ADMIN-PASSWORDS.md).");
+            return false;
+        }
 
         if (!Request.Headers.TryGetValue("X-Portal-Secret", out var headerValue))
             return false;
 
-        return headerValue == configuredSecret;
+        var presented = headerValue.ToString();
+        if (string.IsNullOrEmpty(presented))
+            return false;
+
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(presented),
+            System.Text.Encoding.UTF8.GetBytes(configuredSecret));
     }
 
     /// <summary>
@@ -103,7 +133,11 @@ public class PortalsApiController : ControllerBase
                         EmailConfirmed = true
                     };
 
-                    var result = await _userRepository.CreateCustomerAsync(customer, "Portal@123");
+                    // Random per-account password: nobody signs in with this account,
+                    // and a fixed one would be one more published default credential.
+                    var generatedPassword = Convert.ToBase64String(
+                        System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                    var result = await _userRepository.CreateCustomerAsync(customer, generatedPassword);
                     if (!result)
                     {
                         return BadRequest(new PortalSubmissionResponse
@@ -119,9 +153,23 @@ public class PortalsApiController : ControllerBase
             var ticket = Ticket.CreateFromPortal(
                 model.Description,
                 customer?.Id,
-                priorityScore: model.PriorityScore ?? 5,
+                // VULN-43: fixed, not client-supplied. Priority above this is a
+                // staff decision made after triage.
+                priorityScore: DefaultPortalPriorityScore,
                 tags: model.Tags,
                 completionTarget: _clock.UtcNow.AddDays(7));
+
+            // Keep the service the citizen chose. Without this the ticket was filed
+            // with no type code, and GetTickets falls back to "DEMANDE", so every
+            // portal demande reached the back office — and the citizen's own list —
+            // as "Demande générale" whatever they had selected. The type drives
+            // routing and the SLA display, so discarding it is a data-integrity
+            // defect, not a cosmetic one.
+            if (!string.IsNullOrWhiteSpace(model.WorkItemType))
+            {
+                var typeCode = model.WorkItemType.Trim().ToUpperInvariant();
+                ticket.SetWorkItemTypeCode(typeCode.Length > 50 ? typeCode[..50] : typeCode);
+            }
 
             // Handle geolocation
             if (model.Latitude.HasValue && model.Longitude.HasValue)
@@ -182,12 +230,120 @@ public class PortalsApiController : ControllerBase
     }
 
     /// <summary>
-    /// Get tickets for a customer by email address.
-    /// Requires X-Portal-Secret header to prevent unauthorized enumeration.
+    /// Starts a portal login: mails a short-lived link to the address, and always
+    /// answers the same way so the endpoint cannot be used to discover which
+    /// addresses have tickets.
+    /// </summary>
+    [HttpPost("session/request")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> RequestSession([FromBody] PortalSessionRequest request)
+    {
+        if (!ValidatePortalSecret())
+        {
+            return Unauthorized(new { success = false, message = "Invalid or missing portal secret." });
+        }
+
+        if (!_portalSessions.IsConfigured)
+        {
+            return StatusCode(503, new { success = false, message = "Portal login is not configured." });
+        }
+
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (email.Length == 0 || email.Length > 254 || !email.Contains('@') || email.StartsWith('@') || email.EndsWith('@'))
+        {
+            // Same response as a valid address: no oracle for valid emails.
+            _logger.LogInformation("Portal session requested with a malformed address");
+            return Accepted(new { success = true, message = "If that address has requests, a link is on its way." });
+        }
+
+        var baseUrl = _configuration["Portal:PublicBaseUrl"]?.TrimEnd('/') ?? string.Empty;
+        if (string.IsNullOrEmpty(baseUrl))
+        {
+            _logger.LogError("Portal:PublicBaseUrl is not configured; cannot mail a login link.");
+            return StatusCode(503, new { success = false, message = "Portal login is not configured." });
+        }
+
+        var token = _portalSessions.CreateLoginToken(email, LoginTokenLifetime);
+        var link = $"{baseUrl}/api/portal/session/verify?t={Uri.EscapeDataString(token)}";
+
+        try
+        {
+            await _emailService.SendEmailAsync(
+                email,
+                "Votre lien de connexion — Guichet Citoyen",
+                "<p>Bonjour,</p>" +
+                "<p>Cliquez sur le lien ci-dessous pour consulter vos demandes. " +
+                "Il est valable 15 minutes.</p>" +
+                $"<p><a href=\"{link}\">Consulter mes demandes</a></p>" +
+                "<p>Si vous n'avez pas demandé ce lien, ignorez cet email.</p>");
+        }
+        catch (Exception ex)
+        {
+            // Never report failure to the caller: that would be an oracle too.
+            _logger.LogError(ex, "Failed to send portal login link");
+        }
+
+        return Accepted(new { success = true, message = "If that address has requests, a link is on its way." });
+    }
+
+    /// <summary>
+    /// Consumes a login token, sets the HttpOnly session cookie and returns the
+    /// citizen to the portal.
+    /// </summary>
+    [HttpGet("session/verify")]
+    public IActionResult VerifySession([FromQuery] string? t)
+    {
+        var baseUrl = _configuration["Portal:PublicBaseUrl"]?.TrimEnd('/') ?? string.Empty;
+
+        if (!_portalSessions.TryValidateLoginToken(t, out var email))
+        {
+            _logger.LogWarning("Rejected portal login token from {RemoteIp}", HttpContext.Connection.RemoteIpAddress);
+            return Redirect($"{baseUrl}/login?error=lien-invalide");
+        }
+
+        var session = _portalSessions.CreateSessionToken(email, SessionLifetime);
+        Response.Cookies.Append(SessionCookieName, session, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+            MaxAge = SessionLifetime,
+        });
+
+        _logger.LogInformation("Portal session established for {Email}", email);
+        return Redirect($"{baseUrl}/requests");
+    }
+
+    /// <summary>Returns the signed-in address, or 401. Used by the SPA header.</summary>
+    [HttpGet("session")]
+    public IActionResult GetSession()
+    {
+        if (!_portalSessions.TryValidateSessionToken(Request.Cookies[SessionCookieName], out var email))
+        {
+            return Unauthorized(new { success = false });
+        }
+
+        return Ok(new { email });
+    }
+
+    /// <summary>Signs the citizen out.</summary>
+    [HttpDelete("session")]
+    public IActionResult DeleteSession()
+    {
+        Response.Cookies.Delete(SessionCookieName, new CookieOptions { Path = "/" });
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Get the signed-in customer's tickets.
+    ///
+    /// The identity comes from the HttpOnly session cookie, never from a query
+    /// parameter: a caller can choose a header or a URL, but not a cookie the
+    /// server signed.
     /// </summary>
     [HttpGet("tickets")]
-    public async Task<ActionResult<IEnumerable<PortalTicketDto>>> GetTicketsByEmail(
-        [FromQuery] string email)
+    public async Task<ActionResult<IEnumerable<PortalTicketDto>>> GetTickets()
     {
         if (!ValidatePortalSecret())
         {
@@ -195,9 +351,9 @@ public class PortalsApiController : ControllerBase
             return Unauthorized(new { success = false, message = "Invalid or missing portal secret." });
         }
 
-        if (string.IsNullOrWhiteSpace(email))
+        if (!_portalSessions.TryValidateSessionToken(Request.Cookies[SessionCookieName], out var email))
         {
-            return BadRequest(new { success = false, message = "Email is required." });
+            return Unauthorized(new { success = false, message = "A verified session is required." });
         }
 
         try
@@ -246,6 +402,14 @@ public class PortalsApiController : ControllerBase
     {
         return Ok(new { status = "healthy", timestamp = _clock.UtcNow });
     }
+}
+
+/// <summary>
+/// Body of a portal login request.
+/// </summary>
+public class PortalSessionRequest
+{
+    public string? Email { get; set; }
 }
 
 /// <summary>

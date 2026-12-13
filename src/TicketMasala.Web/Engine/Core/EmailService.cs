@@ -71,9 +71,18 @@ public class EmailService : IEmailService
             }
             message.Body = bodyBuilder.ToMessageBody();
 
+            // Auto negotiates STARTTLS when the server advertises it and falls back to
+            // plaintext otherwise. Hardcoding StartTls made every send fail against a
+            // plain SMTP relay (the demo's Mailhog: "does not support the STARTTLS
+            // extension"), so the portal's login mail could never be delivered.
+            var securityMode = _configuration["Email:SmtpSecurity"]?.Trim();
+            var socketOptions = Enum.TryParse<SecureSocketOptions>(securityMode, ignoreCase: true, out var parsed)
+                ? parsed
+                : SecureSocketOptions.Auto;
+
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var client = new SmtpClient();
-            await client.ConnectAsync(smtpHost, smtpPort, SecureSocketOptions.StartTls, cts.Token);
+            await client.ConnectAsync(smtpHost, smtpPort, socketOptions, cts.Token);
 
             if (!string.IsNullOrEmpty(smtpUser) && !string.IsNullOrEmpty(smtpPass))
             {

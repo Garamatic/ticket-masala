@@ -54,13 +54,12 @@
         </div>
 
         <h2>🚀 Actions</h2>
-        @if (Model > 0)
+        @if (Model == 0)
         {
-            <a href='/Seed/ResetDatabase' class='btn btn-danger' onclick='return confirm("Are you sure? This will delete ALL data and create fresh test accounts.")'>🔄 Reset Database & Seed</a>
-        }
-        else
-        {
-            <a href='/Seed/RunSeed' class='btn btn-success'>🌱 Run Database Seeder</a>
+            <form method="post" action="/Seed/RunSeed" style="display:inline;">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-success">🌱 Run Database Seeder</button>
+            </form>
         }
         <a href='/Identity/Account/Login' class='btn'>🔐 Go to Login Page</a>
 

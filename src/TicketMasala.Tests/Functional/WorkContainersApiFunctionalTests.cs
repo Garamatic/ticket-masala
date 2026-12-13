@@ -41,7 +41,7 @@ public class WorkContainersApiFunctionalTests : IClassFixture<WebApplicationFact
                         var claims = new[] {
                             new Claim(ClaimTypes.Name, "WorkContainer Tester"),
                             new Claim(ClaimTypes.NameIdentifier, "work-container-test-user-id"),
-                            new Claim(ClaimTypes.Role, "Customer")
+                            new Claim(ClaimTypes.Role, "Employee")
                         };
                         var identity = new ClaimsIdentity(claims, scheme);
                         var principal = new ClaimsPrincipal(identity);
@@ -136,5 +136,60 @@ public class WorkContainersApiFunctionalTests : IClassFixture<WebApplicationFact
         // Assert
         // Expect 400 Bad Request due to [Required] attributes on DTO
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+}
+
+/// <summary>
+/// Regression test for VULN-31: /api/v1/work-containers served full CRUD with no
+/// credentials in the demo deployment.
+/// </summary>
+/// <remarks>
+/// This class deliberately registers **no** authentication mock. The sibling
+/// suite above replaces <see cref="IAuthenticationService"/> with a stub that
+/// answers every scheme successfully, and that stub makes authorization inert for
+/// the whole host: <c>/Employee</c>, which has carried
+/// <c>[Authorize(Roles = "Employee,Admin")]</c> for months, returns 200 to a
+/// Customer principal there. A test that cannot fail proves nothing, so the
+/// anonymous case is exercised against the real pipeline instead.
+///
+/// The environment is Development on purpose: that is where the hole existed,
+/// because the global fallback policy used to be installed everywhere *except*
+/// Development and Testing.
+/// </remarks>
+public class WorkContainersApiAnonymousAccessTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly HttpClient _client;
+
+    public WorkContainersApiAnonymousAccessTests(WebApplicationFactory<Program> factory)
+    {
+        _client = factory.WithWebHostBuilder(b => b.UseEnvironment("Development")).CreateClient();
+    }
+
+    [Theory]
+    [InlineData("/api/v1/work-containers")]
+    [InlineData("/api/v1/work-containers/00000000-0000-0000-0000-000000000001")]
+    public async Task Anonymous_Read_Is_Refused(string url)
+    {
+        var response = await _client.GetAsync(url);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Redirect
+                or HttpStatusCode.Found or HttpStatusCode.Forbidden,
+            $"anonymous GET {url} returned {(int)response.StatusCode}; it returned 200 before VULN-31 was fixed");
+    }
+
+    [Fact]
+    public async Task Anonymous_Create_Is_Refused()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/work-containers", new WorkContainerDto
+        {
+            Name = "unauthorised",
+            Status = "InProgress"
+        });
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Redirect
+                or HttpStatusCode.Found or HttpStatusCode.Forbidden,
+            $"anonymous POST returned {(int)response.StatusCode}; it returned 201 before VULN-31 was fixed");
     }
 }

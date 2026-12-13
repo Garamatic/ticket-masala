@@ -29,8 +29,9 @@ public class PortalSubmissionViewModel
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
 
-    // Priority/urgency
-    public int? PriorityScore { get; set; }
+    // Priority is deliberately not bound: the citizen does not get to set it.
+    // The portal never sends one, and accepting it let a crafted POST file a
+    // demande at any priority the sender chose (VULN-43).
 
     // Tags for AI processing
     public string? Tags { get; set; }

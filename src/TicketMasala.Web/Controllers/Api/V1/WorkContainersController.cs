@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TicketMasala.Domain.Common;
 using TicketMasala.Web.Engine.Projects;
@@ -12,9 +13,16 @@ namespace TicketMasala.Web.Controllers.Api.V1;
 /// <summary>
 /// API for managing Work Containers (Projects) - Universal Entity Model canonical endpoints.
 /// </summary>
+/// <remarks>
+/// Projects aggregate customer identities, so every action is restricted to staff.
+/// The attribute is deliberate duplication of the global fallback policy: relying on
+/// a global default is what left this endpoint anonymously readable and writable in
+/// the demo deployment (see VULN-31).
+/// </remarks>
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/work-containers")]
 [ApiController]
+[Authorize(Roles = $"{Constants.RoleAdmin},{Constants.RoleEmployee}")]
 public class WorkContainersController : ControllerBase
 {
     private readonly IProjectWorkflowService _projectWorkflowService;

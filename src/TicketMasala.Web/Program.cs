@@ -29,6 +29,9 @@ using WebOptimizer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Do not advertise the server product/version in the Server header.
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 // ============================================
 // LOAD .env (local development)
 // ============================================
@@ -188,7 +191,44 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 
-app.MapMetrics(); // Prometheus metrics
+// /metrics scrape guard (T-52). Published on 0.0.0.0, the endpoint was readable by
+// anyone who could reach the host. Require the shared token Prometheus sends as a
+// bearer credential; unset means "refuse", never "serve to everyone". The compare
+// hashes both sides first so it is fixed-time regardless of length.
+var metricsToken = Environment.GetEnvironmentVariable("METRICS_TOKEN") ?? string.Empty;
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/metrics"))
+    {
+        await next();
+        return;
+    }
+
+    if (metricsToken.Length == 0)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return;
+    }
+
+    var supplied = context.Request.Headers.Authorization.ToString()
+        .Replace("Bearer ", string.Empty, StringComparison.Ordinal).Trim();
+    var suppliedHash = System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(supplied));
+    var expectedHash = System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(metricsToken));
+    if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(suppliedHash, expectedHash))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+
+    await next();
+});
+// AllowAnonymous is required, not decorative: the fallback policy requires an
+// authenticated user for every endpoint, so without this the authorization
+// middleware challenges a scrape with a 302 to the login page before the token
+// guard above ever runs. The guard is the access control here, not a cookie.
+app.MapMetrics().AllowAnonymous(); // Prometheus metrics — guarded by the token above
 app.MapMasalaEndpoints();
 
 // ============================================

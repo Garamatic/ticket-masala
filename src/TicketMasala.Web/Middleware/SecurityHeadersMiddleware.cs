@@ -7,15 +7,13 @@ namespace TicketMasala.Web.Middleware;
 public class SecurityHeadersMiddleware
 {
     private readonly RequestDelegate _next;
-    private readonly string _connectSrc;
 
-    public SecurityHeadersMiddleware(RequestDelegate next, IConfiguration configuration)
+    public SecurityHeadersMiddleware(RequestDelegate next)
     {
         _next = next;
-        var agenticUrl = configuration["Agentic:ApiUrl"]?.TrimEnd('/');
-        _connectSrc = string.IsNullOrEmpty(agenticUrl)
-            ? "connect-src 'self'; "
-            : $"connect-src 'self' {agenticUrl}; ";
+        // connect-src is 'self' only: the chat page reaches the agent through
+        // AgentProxyController, so no cross-origin connection is needed and no
+        // agent origin needs to be allowed in the policy.
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -27,7 +25,7 @@ public class SecurityHeadersMiddleware
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com; " +
             "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; " +
             "img-src 'self' data: https:; " +
-            _connectSrc +
+            "connect-src 'self'; " +
             "frame-ancestors 'self'; " +
             "form-action 'self'; " +
             "base-uri 'self';");
@@ -47,6 +45,15 @@ public class SecurityHeadersMiddleware
         // Permissions policy (formerly Feature-Policy)
         context.Response.Headers.Append("Permissions-Policy",
             "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()");
+
+        // Cross-origin isolation. COOP severs the window.opener handle a hostile
+        // page would use to script this one; CORP stops other origins embedding
+        // our responses as subresources. COEP is deliberately NOT set: it is only
+        // needed for cross-origin isolation APIs (SharedArrayBuffer et al.), which
+        // this application does not use, and `require-corp` would break the CDN
+        // assets the Razor views load.
+        context.Response.Headers.Append("Cross-Origin-Opener-Policy", "same-origin");
+        context.Response.Headers.Append("Cross-Origin-Resource-Policy", "same-origin");
 
         await _next(context);
     }

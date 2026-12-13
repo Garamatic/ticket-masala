@@ -1,17 +1,21 @@
 # STAGE 1: Build & Publish
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+
+# Publish portable (no RuntimeIdentifier). The previous hardcoded `-r linux-x64`
+# produced images that die at startup on arm64 with
+# "The assembly architecture is not compatible with the current process".
 WORKDIR /src
 
 # Copy csproj and restore as distinct layers (Caching Strategy)
 COPY ["src/TicketMasala.Domain/TicketMasala.Domain.csproj", "src/TicketMasala.Domain/"]
 COPY ["src/RabbitMqConnector/RabbitMqConnector/RabbitMqConnector.csproj", "src/RabbitMqConnector/RabbitMqConnector/"]
 COPY ["src/TicketMasala.Web/TicketMasala.Web.csproj", "src/TicketMasala.Web/"]
-RUN dotnet restore "src/TicketMasala.Web/TicketMasala.Web.csproj" -r linux-x64
+RUN dotnet restore "src/TicketMasala.Web/TicketMasala.Web.csproj"
 
 # Copy everything else and publish
 COPY . .
 WORKDIR "/src/src/TicketMasala.Web"
-RUN dotnet publish "TicketMasala.Web.csproj" -c Release -r linux-x64 -o /app/publish /p:UseAppHost=false /p:DebugSymbols=false /p:DebugType=none --no-restore
+RUN dotnet publish "TicketMasala.Web.csproj" -c Release -o /app/publish /p:UseAppHost=false /p:DebugSymbols=false /p:DebugType=none --no-restore
 
 # STAGE 2: Prepare Layout (Chiseled has no shell/mkdir, so we do it here)
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS prepare

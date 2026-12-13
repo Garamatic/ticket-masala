@@ -143,6 +143,39 @@ public class Program
         app.MapPost("/api/ingest", ProcessIngestionRequestAsync);
         app.MapPost("/ingest", ProcessIngestionRequestAsync);
 
+        // /metrics scrape guard (T-52). Published on 0.0.0.0, the endpoint was readable by
+        // anyone who could reach the host. Require the shared token Prometheus sends as a
+        // bearer credential; unset means "refuse", never "serve to everyone". The compare
+        // hashes both sides first so it is fixed-time regardless of length.
+        var metricsToken = Environment.GetEnvironmentVariable("METRICS_TOKEN") ?? string.Empty;
+        app.Use(async (context, next) =>
+        {
+            if (!context.Request.Path.StartsWithSegments("/metrics"))
+            {
+                await next();
+                return;
+            }
+
+            if (metricsToken.Length == 0)
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+
+            var supplied = context.Request.Headers.Authorization.ToString()
+                .Replace("Bearer ", string.Empty, StringComparison.Ordinal).Trim();
+            var suppliedHash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(supplied));
+            var expectedHash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(metricsToken));
+            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(suppliedHash, expectedHash))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+
+            await next();
+        });
         app.MapMetrics();
 
         app.Run();

@@ -113,6 +113,7 @@ public class TicketController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> Create(
         string? description,
         string? customerId,

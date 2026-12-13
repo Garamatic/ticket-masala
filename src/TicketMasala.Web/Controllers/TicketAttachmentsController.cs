@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TicketMasala.Domain.Common;
 using TicketMasala.Domain.Entities;
@@ -31,6 +32,7 @@ public class TicketAttachmentsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> Upload(Guid ticketId, IFormFile file, bool isPublic)
     {
         if (file == null || file.Length == 0)

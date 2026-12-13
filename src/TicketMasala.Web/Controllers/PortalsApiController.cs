@@ -106,6 +106,7 @@ public class PortalsApiController : ControllerBase
     /// </summary>
     [HttpPost("submit")]
     [Consumes("multipart/form-data")]
+    [EnableRateLimiting("write")]
     public async Task<ActionResult<PortalSubmissionResponse>> Submit(
         [FromForm] PortalSubmissionViewModel model,
         CancellationToken cancellationToken)

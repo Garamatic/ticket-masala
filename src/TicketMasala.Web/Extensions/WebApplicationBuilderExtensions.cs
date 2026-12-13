@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -275,6 +276,7 @@ public static class WebApplicationBuilderExtensions
         var externalSubmissionPermitLimit =
             builder.Configuration.GetValue("RateLimit:ExternalSubmission:PermitLimit", 3);
         var apiPermitLimit = builder.Configuration.GetValue("RateLimit:Api:PermitLimit", 100);
+        var writePermitLimit = builder.Configuration.GetValue("RateLimit:Write:PermitLimit", 30);
         var generalTokenLimit = builder.Configuration.GetValue("RateLimit:General:TokenLimit", 50);
 
         builder.Services.AddRateLimiter(options =>
@@ -326,6 +328,27 @@ public static class WebApplicationBuilderExtensions
                 opt.Window = TimeSpan.FromMinutes(10);
                 opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
                 opt.QueueLimit = 0;
+            });
+
+            // Flood-prone writes (T-41): portal submission, attachment upload and
+            // ticket creation. Partitioned by the signed-in user, falling back to
+            // the client address for the unauthenticated portal path — a single
+            // bucket for everyone would let one caller deny the rest.
+            options.AddPolicy("write", context =>
+            {
+                var subject = context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                var partition = string.IsNullOrEmpty(subject)
+                    ? context.Connection.RemoteIpAddress?.ToString() ?? "unknown"
+                    : "user:" + subject;
+
+                return RateLimitPartition.GetFixedWindowLimiter(partition, _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = writePermitLimit,
+                        Window = TimeSpan.FromMinutes(5),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                    });
             });
 
             // Strict limiter for external ticket submissions (anti-spam)

@@ -132,7 +132,7 @@ public class LoginModel : PageModel
 
             if (autoLogin)
             {
-                var result = await _signInManager.PasswordSignInAsync(Input.Email, Input.Password, isPersistent: true, lockoutOnFailure: false);
+                var result = await _signInManager.PasswordSignInAsync(Input.Email, Input.Password, isPersistent: true, lockoutOnFailure: true);
                 if (result.Succeeded)
                 {
                     _logger.LogInformation("Automatic login successful for: {Email}", Input.Email);
@@ -164,9 +164,9 @@ public class LoginModel : PageModel
                 userNameToSignIn = user.UserName;
             }
 
-            // This doesn't count login failures towards account lockout
-            // To enable password failures to trigger account lockout, set lockoutOnFailure: true
-            var result = await _signInManager.PasswordSignInAsync(userNameToSignIn, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+            // Count failed login attempts toward Identity account lockout (T-30;
+            // options.Lockout configured in WebApplicationBuilderExtensions.cs).
+            var result = await _signInManager.PasswordSignInAsync(userNameToSignIn, Input.Password, Input.RememberMe, lockoutOnFailure: true);
             if (result.Succeeded)
             {
                 _logger.LogInformation("User logged in.");

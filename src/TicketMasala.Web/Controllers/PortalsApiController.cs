@@ -11,6 +11,7 @@ using TicketMasala.Web.Engine.GERDA.Configuration;
 using TicketMasala.Web.Engine.Core;
 using TicketMasala.Web.Repositories;
 using TicketMasala.Web.Security;
+using TicketMasala.Web.Utilities;
 using TicketMasala.Web.ViewModels.Portal;
 
 namespace TicketMasala.Web.Controllers;
@@ -178,13 +179,25 @@ public class PortalsApiController : ControllerBase
                 ticket.AddGerdaTag($"Geo:{model.Latitude},{model.Longitude}");
             }
 
-            // Handle file upload
+            // Handle file upload (T-40 / VULN-48: validate extension/size, store outside
+            // wwwroot under App_Data, and never incorporate the client filename into the path)
             if (model.Attachment != null && model.Attachment.Length > 0)
             {
-                var uploadsFolder = Path.Combine(_environment.WebRootPath, "uploads", "portal");
+                var uploadError = SafeFileUploadAttribute.ValidateFile(model.Attachment);
+                if (uploadError != null)
+                {
+                    return BadRequest(new PortalSubmissionResponse
+                    {
+                        Success = false,
+                        Message = uploadError
+                    });
+                }
+
+                var uploadsFolder = Path.Combine(_environment.ContentRootPath, "App_Data", "Uploads", "portal");
                 Directory.CreateDirectory(uploadsFolder);
 
-                var uniqueFileName = $"{Guid.NewGuid()}_{model.Attachment.FileName}";
+                var extension = Path.GetExtension(Path.GetFileName(model.Attachment.FileName)).ToLowerInvariant();
+                var uniqueFileName = $"{Guid.NewGuid()}{extension}";
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
                 using (var fileStream = new FileStream(filePath, FileMode.Create))

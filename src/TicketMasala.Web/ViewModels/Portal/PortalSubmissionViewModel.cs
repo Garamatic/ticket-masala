@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using TicketMasala.Web.Utilities;
 
 namespace TicketMasala.Web.ViewModels.Portal;
 
@@ -22,7 +23,8 @@ public class PortalSubmissionViewModel
     // Custom fields as JSON string
     public Dictionary<string, string>? CustomFields { get; set; }
 
-    // File upload support
+    // File upload support (T-40 / VULN-48: enforce size and extension allowlist)
+    [SafeFileUpload(10, ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".txt", ".csv", ".docx", ".xlsx")]
     public IFormFile? Attachment { get; set; }
 
     // Geolocation support

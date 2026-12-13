@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -7,12 +8,22 @@ using TicketMasala.Domain.Entities;
 using TicketMasala.Web.Abstractions;
 using TicketMasala.Web.Data;
 using TicketMasala.Web.Engine.Core;
+using TicketMasala.Web.Utilities;
 
 namespace TicketMasala.Web.Controllers;
 
 [Authorize]
 public class TicketAttachmentsController : Controller
 {
+    private static readonly HashSet<string> SafeInlineContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp",
+        "application/pdf",
+        "text/plain"
+    };
     private readonly IFileStorageService _fileStorage;
     private readonly MasalaDbContext _context;
     private readonly ILogger<TicketAttachmentsController> _logger;
@@ -30,16 +41,71 @@ public class TicketAttachmentsController : Controller
         _clock = clock;
     }
 
+    private bool CanAccessTicket(Ticket ticket)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+        return ticket.CanBeViewedBy(userId, roles);
+    }
+
+    private async Task<bool> CanAccessDocumentAsync(Document doc)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+
+        if (roles.Contains(Constants.RoleAdmin))
+            return true;
+
+        var ticket = await _context.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Guid == doc.TicketId);
+
+        if (ticket == null)
+            return roles.Contains(Constants.RoleEmployee);
+
+        if (!ticket.CanBeViewedBy(userId, roles))
+            return false;
+
+        // Customers may only read public attachments (or files they uploaded themselves),
+        // never internal staff-only attachments on their ticket.
+        if (!roles.Contains(Constants.RoleEmployee))
+            return doc.IsPublic || string.Equals(doc.UploaderId, userId, StringComparison.Ordinal);
+
+        return true;
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("write")]
     public async Task<IActionResult> Upload(Guid ticketId, IFormFile file, bool isPublic)
     {
+        var ticket = await _context.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Guid == ticketId);
+
+        if (ticket == null)
+            return NotFound();
+
+        if (!CanAccessTicket(ticket))
+            return Forbid();
+
         if (file == null || file.Length == 0)
         {
             TempData["Error"] = "Please select a file to upload.";
             return RedirectToAction("Detail", "Ticket", new { id = ticketId });
         }
+
+        var uploadError = SafeFileUploadAttribute.ValidateFile(file);
+        if (uploadError != null)
+        {
+            TempData["Error"] = uploadError;
+            return RedirectToAction("Detail", "Ticket", new { id = ticketId });
+        }
+
+        // Non-staff uploaders always create public attachments so they cannot create
+        // hidden internal files on a ticket.
+        var isStaff = User.IsInRole(Constants.RoleAdmin) || User.IsInRole(Constants.RoleEmployee);
+        var effectiveIsPublic = isStaff ? isPublic : true;
 
         try
         {
@@ -54,8 +120,8 @@ public class TicketAttachmentsController : Controller
                 ContentType = file.ContentType,
                 FileSize = file.Length,
                 UploadDate = _clock.UtcNow,
-                UploaderId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                IsPublic = isPublic
+                UploaderId = User.FindFirstValue(ClaimTypes.NameIdentifier),
+                IsPublic = effectiveIsPublic
             };
 
             _context.Documents.Add(document);
@@ -79,6 +145,9 @@ public class TicketAttachmentsController : Controller
         if (doc == null)
             return NotFound();
 
+        if (!await CanAccessDocumentAsync(doc))
+            return Forbid();
+
         try
         {
             var stream = await _fileStorage.RetrieveFileAsync(doc.StoredFileName);
@@ -97,11 +166,23 @@ public class TicketAttachmentsController : Controller
         if (doc == null)
             return NotFound();
 
+        if (!await CanAccessDocumentAsync(doc))
+            return Forbid();
+
         try
         {
             var stream = await _fileStorage.RetrieveFileAsync(doc.StoredFileName);
-            // Return inline for preview
-            Response.Headers.Append("Content-Disposition", $"inline; filename=\"{doc.FileName}\"");
+            var safeFileName = Path.GetFileName(doc.FileName)
+                .Replace("\"", string.Empty)
+                .Replace("\r", string.Empty)
+                .Replace("\n", string.Empty);
+
+            if (!SafeInlineContentTypes.Contains(doc.ContentType))
+            {
+                return File(stream, "application/octet-stream", safeFileName);
+            }
+
+            Response.Headers.Append("Content-Disposition", $"inline; filename=\"{safeFileName}\"");
             return File(stream, doc.ContentType);
         }
         catch (FileNotFoundException)

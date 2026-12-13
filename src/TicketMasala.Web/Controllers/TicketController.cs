@@ -66,6 +66,7 @@ public class TicketController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     [EnableRateLimiting("ai")]
     public async Task<IActionResult> GenerateAiSummary(Guid ticketId)
     {

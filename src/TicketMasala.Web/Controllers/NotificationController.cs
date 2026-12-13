@@ -56,6 +56,7 @@ public class NotificationController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkAllRead()
     {
         var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;

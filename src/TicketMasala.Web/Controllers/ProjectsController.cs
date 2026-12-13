@@ -143,6 +143,18 @@ public class ProjectsController : Controller
         }
     }
 
+    private bool CanAccessProject(ProjectTicketViewModel project)
+    {
+        if (User.IsInRole(Constants.RoleAdmin) || User.IsInRole(Constants.RoleEmployee))
+        {
+            return true;
+        }
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return !string.IsNullOrEmpty(userId) &&
+               string.Equals(project.ProjectDetails.CustomerId, userId, StringComparison.Ordinal);
+    }
+
     [HttpGet]
     public async Task<IActionResult> Details(Guid id)
     {
@@ -156,6 +168,11 @@ public class ProjectsController : Controller
                 return NotFound();
             }
 
+            if (!CanAccessProject(viewModel))
+            {
+                return Forbid();
+            }
+
             return View(viewModel);
         }
         catch (Exception ex)
@@ -166,6 +183,7 @@ public class ProjectsController : Controller
     }
 
     [HttpGet]
+    [Authorize(Roles = Constants.RoleEmployee + "," + Constants.RoleAdmin)]
     public async Task<IActionResult> Edit(Guid id)
     {
         try
@@ -192,6 +210,7 @@ public class ProjectsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = Constants.RoleEmployee + "," + Constants.RoleAdmin)]
     public async Task<IActionResult> Edit(Guid id, NewProject viewModel)
     {
         try
@@ -350,12 +369,16 @@ public class ProjectsController : Controller
         }
     }
     [HttpPost]
+    [ValidateAntiForgeryToken]
     [EnableRateLimiting("ai")]
     public async Task<IActionResult> GenerateAiRoadmap(Guid projectId)
     {
         var project = await _projectReadService.GetProjectDetailsAsync(projectId);
         if (project == null)
             return NotFound();
+
+        if (!CanAccessProject(project))
+            return Forbid();
 
         var query = $"Project: {project.ProjectDetails.Name}\n" +
                 $"Description: {project.ProjectDetails.Description}\n" +

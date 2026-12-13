@@ -13,6 +13,7 @@ public class DomainController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public IActionResult SetDomain(string domainId, string returnUrl)
     {
         _uiService.SetCurrentDomainId(domainId);

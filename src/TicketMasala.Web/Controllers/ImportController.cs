@@ -96,6 +96,7 @@ public class ImportController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> ExecuteImport(Dictionary<string, string> mapping)
     {
         var fileId = TempData["FileId"]?.ToString();

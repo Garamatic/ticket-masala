@@ -55,6 +55,7 @@ public class UsersController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleLock(string id)
     {
         var user = await _userManager.FindByIdAsync(id);

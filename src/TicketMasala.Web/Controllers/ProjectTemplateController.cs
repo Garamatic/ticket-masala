@@ -83,6 +83,7 @@ public class ProjectTemplateController : Controller
 
     // Action to add a ticket to a template
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddTicket(Guid templateId, string description, int effort, Priority priority, TicketType type)
     {
         var template = await _context.ProjectTemplates.FindAsync(templateId);
@@ -106,6 +107,7 @@ public class ProjectTemplateController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteTicket(Guid id)
     {
         var ticket = await _context.TemplateTickets.FindAsync(id);

@@ -41,7 +41,10 @@ public class ContentSecurityPolicyTests : IClassFixture<WebApplicationFactory<Pr
         var (first, firstNonce) = await FetchPolicy();
         var (second, secondNonce) = await FetchPolicy();
 
-        Assert.Matches(@"'nonce-[A-Za-z0-9+/=]{16,}'", first);
+        // base64url: WebEncoders.Base64UrlEncode emits '-' and '_' instead of '+' and
+        // '/', so a standard-base64 class here passed only when the random nonce
+        // happened to contain neither — roughly half the time.
+        Assert.Matches(@"'nonce-[A-Za-z0-9_-]{16,}'", first);
         Assert.NotEqual(firstNonce, secondNonce);
     }
 

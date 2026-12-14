@@ -43,7 +43,10 @@ public class SafeFileUploadAttribute : ValidationAttribute
             return $"File type '{extension}' is not allowed. Allowed types: {string.Join(", ", allowed)}";
         }
 
-        return null;
+        // A name check is not a content check (T-40 / VULN-59). The uploader
+        // controls both the name and the multipart Content-Type, so the bytes
+        // are the only input worth trusting.
+        return FileContentInspector.Validate(file);
     }
 
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)

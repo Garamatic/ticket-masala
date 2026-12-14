@@ -117,7 +117,9 @@ public class TicketAttachmentsController : Controller
                 TicketId = ticketId,
                 FileName = file.FileName,
                 StoredFileName = storedFileName,
-                ContentType = file.ContentType,
+                // Derived from the bytes, not from the multipart Content-Type the
+                // uploader chose: Preview decides inline rendering from this field.
+                ContentType = FileContentInspector.DetectContentType(file),
                 FileSize = file.Length,
                 UploadDate = _clock.UtcNow,
                 UploaderId = User.FindFirstValue(ClaimTypes.NameIdentifier),

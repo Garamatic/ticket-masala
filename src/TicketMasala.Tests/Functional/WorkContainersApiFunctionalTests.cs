@@ -58,8 +58,11 @@ public class WorkContainersApiFunctionalTests : IClassFixture<WebApplicationFact
                     var db = scopedServices.GetRequiredService<TicketMasala.Domain.Data.MasalaDbContext>();
                     db.Database.EnsureCreated();
 
-                    // Seed basic data if empty
-                    if (!db.Projects.Any())
+                    // Seed the project this suite asserts on, by name. The condition used to be
+                    // "if the database is empty", which is why the seed silently did nothing when
+                    // any other test had already written to the shared in-memory store: the suite
+                    // still passed, because an empty list is a valid answer.
+                    if (!db.Projects.Any(p => p.Name == "Seeded Project"))
                     {
                         db.Projects.Add(new TicketMasala.Domain.Entities.Project
                         {
@@ -113,6 +116,25 @@ public class WorkContainersApiFunctionalTests : IClassFixture<WebApplicationFact
         // Can try to deserialize to verify schema
         var containers = JsonSerializer.Deserialize<List<WorkContainerDto>>(content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         Assert.NotNull(containers);
+    }
+
+    /// <summary>
+    /// The seeding above runs through a second service provider built mid-configuration
+    /// (<c>services.BuildServiceProvider()</c>), so it is only visible to the request pipeline because
+    /// EF's internal provider is cached by its options and both providers therefore resolve the same
+    /// <c>InMemoryDatabaseRoot</c>. That is a real dependency on EF internals, not an obvious one: if
+    /// the provider or the database name ever changed on one side only, the fixture would seed an
+    /// empty database and every test here would still pass, because an empty list is a valid answer.
+    /// Measured when written: 1 project in the seeding provider, 1 in the request provider.
+    /// </summary>
+    [Fact]
+    public async Task Seeded_Project_Is_Visible_Through_The_Api()
+    {
+        var response = await _client.GetAsync("/api/v1/work-containers");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Seeded Project", body, StringComparison.Ordinal);
     }
 
     [Fact]

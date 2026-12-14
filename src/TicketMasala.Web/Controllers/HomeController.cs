@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TicketMasala.Web.Configuration;
 using TicketMasala.Web.Engine.Core;
 using TicketMasala.Web.Engine.GERDA.Tickets;
+using TicketMasala.Web.Middleware;
 using TicketMasala.Web.ViewModels.Shared;
 
 namespace TicketMasala.Web.Controllers;
@@ -89,44 +90,58 @@ public class HomeController : Controller
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {
-        // Get error details
-        var exceptionHandlerPathFeature = HttpContext.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
-        var errorMessage = "An unexpected error occurred.";
-        var statusCode = 500;
+        // This action is what `UseExceptionHandler("/Home/Error")` re-executes, so
+        // it — not the registered IExceptionHandler — is what an exception
+        // actually reaches. It previously knew only about three exception types
+        // and always produced an HTML page, so an API caller got HTML with a 500
+        // and a domain refusal ("cannot transition from Pending") was reported as
+        // a server fault (VULN-78).
+        //
+        // The mapping now lives in one table, ApiErrorMapping, which both this and
+        // the IExceptionHandler read. Same input, same answer, whichever runs.
+        var exceptionHandlerPathFeature =
+            HttpContext.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+        var exception = exceptionHandlerPathFeature?.Error;
 
-        if (exceptionHandlerPathFeature?.Error != null)
+        var statusCode = exception is null ? 500 : ApiErrorMapping.StatusFor(exception);
+        var errorMessage = exception is null
+            ? "An unexpected error occurred."
+            : ApiErrorMapping.MessageFor(exception);
+
+        // A client error is not an unhandled fault. Logging it at Error paged
+        // somebody for a caller's mistake and buried the ones that mattered.
+        if (exception is not null)
         {
-            var exception = exceptionHandlerPathFeature.Error;
-
-            // Log the exception (if not already logged by middleware)
-            _logger.LogError(exception, "Unhandled exception encountered");
-
-            if (exception is UnauthorizedAccessException)
+            if (statusCode >= StatusCodes.Status500InternalServerError)
             {
-                errorMessage = "You do not have permission to access this resource.";
-                statusCode = 403;
+                _logger.LogError(exception, "Unhandled exception encountered");
             }
-            else if (exception is KeyNotFoundException)
+            else
             {
-                errorMessage = "The requested resource could not be found.";
-                statusCode = 404;
-            }
-            else if (exception is OperationCanceledException)
-            {
-                errorMessage = "The operation was cancelled.";
-                statusCode = 499; // Client Closed Request
+                _logger.LogWarning(
+                    "Request refused by {ExceptionType}: {Message}",
+                    exception.GetType().Name, exception.Message);
             }
         }
 
         Response.StatusCode = statusCode;
+
+        if (ApiErrorMapping.WantsJson(Request))
+        {
+            return StatusCode(statusCode, new
+            {
+                error = ApiErrorMapping.CodeFor(exception ?? new InvalidOperationException()),
+                message = errorMessage,
+                correlationId = HttpContext.Items[CorrelationIdMiddleware.ContextKey]?.ToString()
+                    ?? Activity.Current?.Id ?? HttpContext.TraceIdentifier
+            });
+        }
 
         var viewModel = new ErrorViewModel
         {
             RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier,
         };
 
-        // Pass error message to view (using ViewData to avoid modifying ViewModel definition if possible, 
-        // or we could extend the view model)
         ViewData["ErrorMessage"] = errorMessage;
         ViewData["StatusCode"] = statusCode;
 

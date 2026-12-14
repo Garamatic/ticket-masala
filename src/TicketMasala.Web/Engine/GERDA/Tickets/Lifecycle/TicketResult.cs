@@ -13,6 +13,16 @@ public sealed record TicketResult
     public TicketComment? Comment { get; init; }
     public TimeLog? TimeLog { get; init; }
     public string? ErrorMessage { get; init; }
+
+    /// <summary>
+    /// The failure, when there was an exception behind it.
+    ///
+    /// Without this, a domain refusal and an internal fault were indistinguishable
+    /// — both arrived as an `ErrorMessage` string — so an API action had to guess
+    /// 500 for everything. "Cannot transition from Pending" was therefore reported
+    /// to the caller as a server fault (VULN-78).
+    /// </summary>
+    public Exception? Error { get; init; }
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     public Guid? AuditLogId { get; init; }
 
@@ -41,6 +51,6 @@ public sealed record TicketResult
 
     public static TicketResult Fail(Exception ex)
     {
-        return new TicketResult { Success = false, ErrorMessage = ex.Message };
+        return new TicketResult { Success = false, ErrorMessage = ex.Message, Error = ex };
     }
 }

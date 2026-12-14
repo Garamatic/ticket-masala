@@ -31,10 +31,21 @@ public class GlobalExceptionHandler : IExceptionHandler
         // Get correlation ID from context
         var correlationId = httpContext.Items[CorrelationIdMiddleware.ContextKey]?.ToString();
 
-        // Log the exception with correlation ID
-        _logger.LogError(exception,
-            "Unhandled exception occurred. CorrelationId: {CorrelationId}",
-            correlationId);
+        // Log at the level the mapping justifies. A domain rule refusing a request
+        // is not an unhandled fault: logging it as one paged somebody for a client
+        // mistake and buried the errors that mattered (VULN-78).
+        if (GetStatusCode(exception) >= StatusCodes.Status500InternalServerError)
+        {
+            _logger.LogError(exception,
+                "Unhandled exception occurred. CorrelationId: {CorrelationId}",
+                correlationId);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "Request refused by {ExceptionType}: {Message}. CorrelationId: {CorrelationId}",
+                exception.GetType().Name, exception.Message, correlationId);
+        }
 
         // Map exception to error response
         var errorResponse = MapExceptionToErrorResponse(exception, correlationId);
@@ -57,63 +68,18 @@ public class GlobalExceptionHandler : IExceptionHandler
     /// <summary>
     /// Maps an exception to an ApiErrorResponse.
     /// </summary>
-    private ApiErrorResponse MapExceptionToErrorResponse(Exception exception, string? correlationId)
+    private static ApiErrorResponse MapExceptionToErrorResponse(Exception exception, string? correlationId)
     {
-        return exception switch
+        return new ApiErrorResponse
         {
-            ArgumentException argEx => new ApiErrorResponse
-            {
-                Error = "VALIDATION_ERROR",
-                Message = argEx.Message,
-                CorrelationId = correlationId
-            },
-            KeyNotFoundException notFoundEx => new ApiErrorResponse
-            {
-                Error = "NOT_FOUND",
-                Message = notFoundEx.Message,
-                CorrelationId = correlationId
-            },
-            UnauthorizedAccessException => new ApiErrorResponse
-            {
-                Error = "UNAUTHORIZED",
-                Message = "Authentication is required to access this resource.",
-                CorrelationId = correlationId
-            },
-            InvalidOperationException invalidOpEx => new ApiErrorResponse
-            {
-                Error = "INVALID_OPERATION",
-                Message = invalidOpEx.Message,
-                CorrelationId = correlationId
-            },
-            TicketMasala.Domain.Exceptions.DomainRuleException domainEx => new ApiErrorResponse
-            {
-                Error = "DOMAIN_RULE_VIOLATION",
-                Message = domainEx.Message,
-                CorrelationId = correlationId
-            },
-            _ => new ApiErrorResponse
-            {
-                Error = "INTERNAL_ERROR",
-                Message = "An unexpected error occurred. Please try again later.",
-                CorrelationId = correlationId
-                // Note: Stack traces and internal details are intentionally NOT included
-            }
+            Error = ApiErrorMapping.CodeFor(exception),
+            Message = ApiErrorMapping.MessageFor(exception),
+            CorrelationId = correlationId
         };
     }
 
     /// <summary>
     /// Determines the appropriate HTTP status code for an exception.
     /// </summary>
-    private int GetStatusCode(Exception exception)
-    {
-        return exception switch
-        {
-            ArgumentException => StatusCodes.Status400BadRequest,
-            KeyNotFoundException => StatusCodes.Status404NotFound,
-            UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
-            InvalidOperationException => StatusCodes.Status400BadRequest,
-            TicketMasala.Domain.Exceptions.DomainRuleException => StatusCodes.Status422UnprocessableEntity,
-            _ => StatusCodes.Status500InternalServerError
-        };
-    }
+    private static int GetStatusCode(Exception exception) => ApiErrorMapping.StatusFor(exception);
 }

@@ -58,8 +58,54 @@ public class GlobalExceptionHandlerTests
             new object[] { new KeyNotFoundException("Item not found"), "NOT_FOUND", 404 },
             new object[] { new UnauthorizedAccessException("Access denied"), "UNAUTHORIZED", 401 },
             new object[] { new InvalidOperationException("Invalid state"), "INVALID_OPERATION", 400 },
+            // The aggregate throws DomainException when a transition is not
+            // allowed. Before this arm existed it fell through to INTERNAL_ERROR
+            // and HTTP 500, so "cannot transition from Pending to Completed" — a
+            // client's mistake, in a request the caller can fix — told the caller
+            // the server had broken, and the agent's retry policy dutifully
+            // retried it (VULN-78).
+            new object[]
+            {
+                new TicketMasala.Domain.Exceptions.DomainException(
+                    "Cannot transition ticket from Pending to Completed."),
+                "DOMAIN_CONFLICT",
+                409
+            },
             new object[] { new Exception("Crash"), "INTERNAL_ERROR", 500 }
         };
+
+    [Fact]
+    public async Task TryHandleAsync_Domain_Refusal_Is_Logged_As_A_Warning()
+    {
+        // A refused transition is not an unhandled exception. Logging it at Error
+        // paged somebody for a client mistake and buried the faults that mattered.
+        var logger = new Mock<ILogger<GlobalExceptionHandler>>();
+        var handler = new GlobalExceptionHandler(logger.Object);
+        var context = CreateHttpContext("cid");
+
+        await handler.TryHandleAsync(
+            context,
+            new TicketMasala.Domain.Exceptions.DomainException("Cannot transition ticket from Pending to Completed."),
+            CancellationToken.None);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
 
     private HttpContext CreateHttpContext(string? correlationId)
     {

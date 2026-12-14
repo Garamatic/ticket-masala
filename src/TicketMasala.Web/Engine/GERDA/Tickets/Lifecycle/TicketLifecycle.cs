@@ -85,7 +85,9 @@ internal sealed class TicketLifecycle : ITicketLifecycle
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unexpected error executing {CommandType}", command.GetType().Name);
-            return TicketResult.Fail($"Internal error: {ex.Message}");
+            // Carried, not flattened: the API layer classifies from the type and
+            // never sends the message of an unmapped exception to the caller.
+            return TicketResult.Fail(ex);
         }
     }
 

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TicketMasala.Web.Engine.GERDA.Tickets;
 using TicketMasala.Web.Engine.GERDA.Tickets.Lifecycle;
+using TicketMasala.Web.Middleware;
 using TicketMasala.Web.Extensions;
 using TicketMasala.Web.Repositories;
 using TicketMasala.Web.Services;
@@ -227,18 +228,13 @@ public class WorkItemsController : ControllerBase
             new ResolveTicketCommand(id, request.ResolutionNotes, request.BillableAmount),
             new TicketContext(resolvedByUserId));
 
-        var success = resolveResult.Success;
-
-        if (!success)
+        if (!resolveResult.Success)
         {
-            if (resolveResult.ErrorMessage?.Contains("not found", StringComparison.OrdinalIgnoreCase) == true)
-                return NotFound();
-            if (resolveResult.ErrorMessage?.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) == true)
-                return Unauthorized();
-            return Problem(
-                detail: resolveResult.ErrorMessage,
-                statusCode: StatusCodes.Status500InternalServerError,
-                title: "Resolve failed");
+            // Classify, do not guess. The lifecycle used to flatten every failure to
+            // an English string, so this action could only answer 500 — and a
+            // refused transition ("cannot go from Pending to Completed") told the
+            // caller the server had broken (VULN-78).
+            return Failure(resolveResult, "Resolve failed");
         }
 
         var ticket = await _ticketRepository.GetByIdAsync(id, includeRelations: true);
@@ -248,5 +244,35 @@ public class WorkItemsController : ControllerBase
         }
 
         return Ok(ticket.ToWorkItemDto(_jsonParsingService));
+    }
+
+    /// <summary>
+    /// Turns a failed <see cref="TicketResult"/> into the status its exception
+    /// justifies. Shared so no action reinvents "500 for everything".
+    /// </summary>
+    private IActionResult Failure(TicketResult result, string title)
+    {
+        if (result.Error is { } error)
+        {
+            return Problem(
+                detail: ApiErrorMapping.MessageFor(error),
+                statusCode: ApiErrorMapping.StatusFor(error),
+                title: title);
+        }
+
+        if (result.ErrorMessage?.Contains("not found", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return NotFound();
+        }
+
+        if (result.ErrorMessage?.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return Unauthorized();
+        }
+
+        return Problem(
+            detail: result.ErrorMessage,
+            statusCode: StatusCodes.Status500InternalServerError,
+            title: title);
     }
 }

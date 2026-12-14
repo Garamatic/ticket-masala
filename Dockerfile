@@ -1,5 +1,5 @@
 # STAGE 1: Build & Publish
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 
 # Publish portable (no RuntimeIdentifier). The previous hardcoded `-r linux-x64`
 # produced images that die at startup on arm64 with
@@ -18,7 +18,7 @@ WORKDIR "/src/src/TicketMasala.Web"
 RUN dotnet publish "TicketMasala.Web.csproj" -c Release -o /app/publish /p:UseAppHost=false /p:DebugSymbols=false /p:DebugType=none --no-restore
 
 # STAGE 2: Prepare Layout (Chiseled has no shell/mkdir, so we do it here)
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS prepare
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS prepare
 WORKDIR /app
 COPY --from=build /app/publish .
 
@@ -70,7 +70,7 @@ EOF
 RUN dotnet publish -c Release -o /app/healthcheck --no-restore
 
 # STAGE 3: Runtime (Chiseled Noble Extra - Includes ICU, Minimal surface)
-FROM mcr.microsoft.com/dotnet/nightly/aspnet:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/nightly/aspnet:10.0-noble-chiseled-extra@sha256:4e97a790ca94f05558ade635020e0f8cf8a71802b3f3bca86d3d18160bc07410 AS final
 WORKDIR /app
 
 # Copy everything from the prepare stage with correct permissions

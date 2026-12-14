@@ -1,5 +1,5 @@
 # Build Stage
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 
 # Copy csproj and restore as distinct layers (Caching Strategy)
@@ -32,7 +32,7 @@ EOF
 RUN dotnet publish -c Release -o /app/healthcheck --no-restore
 
 # Runtime Stage (Chiseled — minimal attack surface)
-FROM mcr.microsoft.com/dotnet/nightly/aspnet:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/nightly/aspnet:10.0-noble-chiseled-extra@sha256:4e97a790ca94f05558ade635020e0f8cf8a71802b3f3bca86d3d18160bc07410 AS final
 WORKDIR /app
 
 COPY --from=build /app/publish .

@@ -52,6 +52,26 @@ public class Program
                 "Gatekeeper:ApiKey must be configured. Set it via environment variable or appsettings.json");
         }
 
+        // Inbound event-type contract (VULN-74).
+        //
+        // This endpoint is *external ticket intake*. It used to accept any
+        // `event_type` it was handed and republish it as `event.{event_type}`,
+        // so a caller holding the machine key could assert `payment.received`
+        // or `invoice.created` — financial facts nothing here can verify —
+        // and mailing-service would mail them out under the transactional
+        // identity. "Unknown types pass through for forward-compatibility" is
+        // the wrong side of that trade for a money path.
+        //
+        // Absent configuration means the intake contract only. Present-but-empty
+        // means refuse everything: a typo in the deployment must not silently
+        // open the door, so the two cases are distinguished rather than merged.
+        var configuredEventTypes = builder.Configuration["Gatekeeper:AllowedEventTypes"];
+        var allowedEventTypes = configuredEventTypes is null
+            ? new HashSet<string>(["ticket.created", "ticket.resolved"], StringComparer.OrdinalIgnoreCase)
+            : configuredEventTypes
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         // Configure request size limit (10MB to prevent abuse)
         app.Use(async (context, next) =>
         {
@@ -104,6 +124,18 @@ public class Program
                         return Results.BadRequest("event_type cannot be empty");
                     }
 
+                    if (!allowedEventTypes.Contains(eventType))
+                    {
+                        logger.LogWarning(
+                            "Refused event_type {EventType} from {RemoteIp}: not in the accepted contract ({Allowed})",
+                            eventType, remoteIp, string.Join(",", allowedEventTypes));
+                        return Results.BadRequest(new
+                        {
+                            error = $"event_type '{eventType}' is not accepted by this ingestion endpoint",
+                            accepted = allowedEventTypes.OrderBy(t => t, StringComparer.Ordinal)
+                        });
+                    }
+
                     var routingKey = $"event.{eventType}";
                     logger.LogInformation("Direct event received: event_type={EventType}, RemoteIp={RemoteIp}",
                         eventType, remoteIp);
@@ -122,6 +154,16 @@ public class Program
                     await publisher.PublishAsync(root, routingKey, ct);
 
                     return Results.Accepted();
+                }
+
+                // The legacy template+data shape always produces a ticket.created
+                // event, so it is bound by the same contract as the direct shape.
+                if (!allowedEventTypes.Contains("ticket.created"))
+                {
+                    logger.LogWarning(
+                        "Refused legacy ticket ingestion from {RemoteIp}: ticket.created is not in the accepted contract",
+                        remoteIp);
+                    return Results.BadRequest(new { error = "ticket.created is not accepted by this ingestion endpoint" });
                 }
 
                 return await PublishLegacyTicketAsync(root, publisher, logger, remoteIp, ct);
@@ -184,7 +226,9 @@ public class Program
     /// <summary>
     /// Validates required fields for known event types.
     /// Returns a human-readable error message, or null if the payload is valid.
-    /// Unknown event types are always accepted (forward-compatibility).
+    /// Which types may arrive at all is decided by Gatekeeper:AllowedEventTypes
+    /// before this runs; a type accepted by that list but not modelled here is
+    /// passed through without a field check.
     /// </summary>
     private static string? ValidateEventPayload(string? eventType, JsonElement root)
     {

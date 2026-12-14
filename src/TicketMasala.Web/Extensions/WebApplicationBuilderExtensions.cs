@@ -305,21 +305,12 @@ public static class WebApplicationBuilderExtensions
         var aiPermitLimit = builder.Configuration.GetValue("RateLimit:Ai:PermitLimit", 10);
         var externalSubmissionPermitLimit =
             builder.Configuration.GetValue("RateLimit:ExternalSubmission:PermitLimit", 3);
-        var apiPermitLimit = builder.Configuration.GetValue("RateLimit:Api:PermitLimit", 100);
         var writePermitLimit = builder.Configuration.GetValue("RateLimit:Write:PermitLimit", 30);
         var generalTokenLimit = builder.Configuration.GetValue("RateLimit:General:TokenLimit", 50);
 
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status429TooManyRequests;
-
-            options.AddFixedWindowLimiter("api", opt =>
-            {
-                opt.PermitLimit = apiPermitLimit;
-                opt.Window = TimeSpan.FromMinutes(1);
-                opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                opt.QueueLimit = 10;
-            });
 
             // Login attempts, partitioned per client address. A named limiter with
             // no partition shares one bucket between every caller, so five failed
@@ -333,14 +324,13 @@ public static class WebApplicationBuilderExtensions
                 Infrastructure.RateLimiting.LoginRateLimitPolicy.Name,
                 context => Infrastructure.RateLimiting.LoginRateLimitPolicy.Partition(context, loginPermitLimit));
 
-            options.AddTokenBucketLimiter("general", opt =>
-            {
-                opt.TokenLimit = generalTokenLimit;
-                opt.TokensPerPeriod = 10;
-                opt.ReplenishmentPeriod = TimeSpan.FromSeconds(10);
-                opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                opt.QueueLimit = 5;
-            });
+            // Every request, whether or not its action carries an attribute. The
+            // named "api" and "general" limiters this replaces were defined and
+            // never referenced by a single action, which is the same decorative
+            // budget VULN-44 found. A global limiter cannot be forgotten.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
+                context => Infrastructure.RateLimiting.GlobalRateLimitPolicy.Partition(
+                    context, generalTokenLimit));
 
             // AI generation (AI-07). Each click on "Generate summary" or
             // "Generate roadmap" is one model call that costs money, so the cap is

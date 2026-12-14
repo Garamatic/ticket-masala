@@ -76,7 +76,11 @@ public class WorkContainersApiFunctionalTests : IClassFixture<WebApplicationFact
         try
         {
             _client = _factory.CreateClient();
-            _client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Test");
+            // Identity comes from the IAuthenticationService stub above, not from a request
+            // header. This line used to set `Authorization: Test`, which no handler answers:
+            // measured both ways (2x2, stub/header), the stub alone decides the outcome —
+            // 200 with it, 401 without it, and the header changes nothing either way. It was
+            // removed rather than left to imply an authentication that never happens.
         }
         catch (Exception ex)
         {

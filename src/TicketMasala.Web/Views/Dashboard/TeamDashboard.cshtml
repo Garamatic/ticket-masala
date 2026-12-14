@@ -261,7 +261,7 @@
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
         document.addEventListener('DOMContentLoaded', function() {
             // Forecast Chart
             const forecastCtx = document.getElementById('forecastChart').getContext('2d');

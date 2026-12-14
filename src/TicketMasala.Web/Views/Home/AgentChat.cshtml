@@ -937,7 +937,7 @@
 </div>
 
 @section Scripts {
-<script>
+<script nonce="@(Context.Items["csp-nonce"])">
     // ─── Elements ───
     const chatHistory = document.getElementById('chatHistory');
     const chatInput = document.getElementById('chatInput');

@@ -159,7 +159,7 @@ else
 }
 
 @section Scripts {
-<script>
+<script nonce="@(Context.Items["csp-nonce"])">
     document.addEventListener('DOMContentLoaded', function () {
         const searchInput = document.getElementById('projectSearch');
         const statusFilter = document.getElementById('statusFilter');

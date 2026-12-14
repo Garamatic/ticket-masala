@@ -59,7 +59,7 @@
 </table>
 
 @section Scripts {
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
         document.addEventListener('DOMContentLoaded', function() {
             const searchInput = document.getElementById('customerSearch');
             const roleFilter = document.getElementById('roleFilter');

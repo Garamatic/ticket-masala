@@ -137,7 +137,7 @@
 </form>
 
 @section Scripts {
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
         document.addEventListener('DOMContentLoaded', function () {
             function toggleCustomerFields() {
                 const checked = document.querySelector('input[name="IsNewCustomer"]:checked');

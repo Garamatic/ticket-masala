@@ -74,8 +74,8 @@
                                 @Localizer["Bulk Actions"]
                             </button>
                             <ul class="dropdown-menu">
-                                <li><button class="dropdown-item" onclick="bulkAssign()">@Localizer["Assign to Agent..."]</button></li>
-                                <li><button class="dropdown-item" onclick="bulkStatus()">@Localizer["Change Status..."]</button></li>
+                                <li><button class="dropdown-item" data-csp-click="bulkAssign">@Localizer["Assign to Agent..."]</button></li>
+                                <li><button class="dropdown-item" data-csp-click="bulkStatus">@Localizer["Change Status..."]</button></li>
                             </ul>
                         </div>
                     </div>
@@ -397,7 +397,10 @@ else
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
+    // Registered after the page defines window.bulkAssign / window.bulkStatus.
+    window.cspHandlers.bulkAssign = function () { window.bulkAssign(); };
+    window.cspHandlers.bulkStatus = function () { window.bulkStatus(); };
         document.addEventListener('DOMContentLoaded', function() {
             const selectAll = document.getElementById('selectAll');
             const checkboxes = document.querySelectorAll('.ticket-checkbox');

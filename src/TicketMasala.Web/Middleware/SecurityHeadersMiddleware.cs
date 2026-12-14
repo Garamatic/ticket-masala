@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace TicketMasala.Web.Middleware;
 
 /// <summary>
@@ -16,12 +18,30 @@ public class SecurityHeadersMiddleware
         // agent origin needs to be allowed in the policy.
     }
 
+    /// <summary>
+    /// The per-response nonce a Razor view must stamp on every inline
+    /// <c>&lt;script&gt;</c> block. Read as <c>@Context.Items["csp-nonce"]</c>.
+    /// </summary>
+    public const string NonceItemKey = "csp-nonce";
+
     public async Task InvokeAsync(HttpContext context)
     {
+        // A nonce, not 'unsafe-inline' (T-38). Injected markup cannot guess a
+        // value that changes every response, so a stored XSS payload in ticket
+        // prose or AI output cannot execute even though it is rendered inside
+        // the page. 'unsafe-eval' is gone too: nothing in the application calls
+        // eval, Function() or setTimeout with a string, and leaving it in meant a
+        // payload needed only one gadget rather than a nonce match.
+        var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+        context.Items[NonceItemKey] = nonce;
+
         // Content Security Policy - prevents XSS and data injection attacks
         context.Response.Headers.Append("Content-Security-Policy",
             "default-src 'self'; " +
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://code.jquery.com; " +
+            $"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://code.jquery.com; " +
+            // Inline styles stay allowed on purpose: Razor and Bootstrap emit
+            // style="" attributes, which no nonce can cover, and a style
+            // attribute cannot execute script. Recorded as the residual on T-38.
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com; " +
             "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; " +
             "img-src 'self' data: https:; " +

@@ -107,7 +107,7 @@
                         <div class="card mb-4 border-info">
                             <div class="card-header bg-light d-flex justify-content-between align-items-center">
                                 <h6 class="mb-0 text-info"><i class="fas fa-robot me-2"></i>AI Summary</h6>
-                                <button class="btn btn-sm btn-outline-info" id="btnGenerateSummary" onclick="generateAiSummary('@Model.Guid')">
+                                <button class="btn btn-sm btn-outline-info" id="btnGenerateSummary" data-csp-click="generateAiSummary" data-guid="@Model.Guid">
                                     <i class="fas fa-magic me-1"></i> Generate Summary
                                 </button>
                             </div>
@@ -122,20 +122,20 @@
 
                         <form asp-action="AddComment" method="post" hx-post="@Url.Action("AddComment", "Ticket")"
                             hx-target="#commentList" hx-swap="innerHTML"
-                            hx-on::after-request="if(event.detail.successful) this.reset()">
+                            data-reset-on-success>
                             <input type="hidden" name="id" value="@Model.Guid" />
                             <div class="mb-3">
                                 <label for="commentBody" class="form-label">Add a comment</label>
                                 <div class="btn-toolbar mb-1" role="toolbar">
                                     <div class="btn-group me-2" role="group">
                                         <button type="button" class="btn btn-sm btn-outline-secondary"
-                                            onclick="insertFormat('bold')" title="Bold"><i
+                                            data-csp-click="insertFormat" data-format="bold" title="Bold"><i
                                                 class="fas fa-bold"></i></button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary"
-                                            onclick="insertFormat('italic')" title="Italic"><i
+                                            data-csp-click="insertFormat" data-format="italic" title="Italic"><i
                                                 class="fas fa-italic"></i></button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary"
-                                            onclick="insertFormat('list')" title="List"><i
+                                            data-csp-click="insertFormat" data-format="list" title="List"><i
                                                 class="fas fa-list"></i></button>
                                     </div>
                                     <div class="btn-group" role="group">
@@ -145,10 +145,10 @@
                                         </button>
                                         <ul class="dropdown-menu">
                                             <li><button class="dropdown-item" type="button"
-                                                    onclick="insertMention('Manager')">Manager</button></li>
+                                                    data-csp-click="insertMention" data-mention="Manager">Manager</button></li>
                                             <!-- Ideally this would be populated dynamically -->
                                             <li><button class="dropdown-item" type="button"
-                                                    onclick="insertMention('Support')">Support</button></li>
+                                                    data-csp-click="insertMention" data-mention="Support">Support</button></li>
                                         </ul>
                                     </div>
                                 </div>
@@ -457,12 +457,42 @@
         </a>
     }
 
-    <button type="button" onclick="window.history.back()" class="btn btn-outline-secondary">Back</button>
+    <button type="button" data-csp-click="back" class="btn btn-outline-secondary">Back</button>
 </div>
 
 @section Scripts {
 <script src="~/js/ticket-detail.js" asp-append-version="true"></script>
-<script>
+<script nonce="@(Context.Items["csp-nonce"])">
+    // The comment toolbar's handlers (registering them also documents that they
+    // did not exist before: the buttons called undefined functions).
+    window.cspHandlers.generateAiSummary = function (el) {
+        return generateAiSummary(el.getAttribute('data-guid'));
+    };
+
+    function insertAroundSelection(before, after) {
+        var box = document.getElementById('commentBody');
+        if (!box) return;
+        var start = box.selectionStart;
+        var end = box.selectionEnd;
+        var selected = box.value.slice(start, end);
+        box.value = box.value.slice(0, start) + before + selected + after + box.value.slice(end);
+        box.focus();
+        box.selectionStart = start + before.length;
+        box.selectionEnd = start + before.length + selected.length;
+    }
+
+    window.cspHandlers.insertFormat = function (el) {
+        switch (el.getAttribute('data-format')) {
+            case 'bold': insertAroundSelection('**', '**'); break;
+            case 'italic': insertAroundSelection('*', '*'); break;
+            case 'list': insertAroundSelection('- ', ''); break;
+        }
+    };
+
+    window.cspHandlers.insertMention = function (el) {
+        // \x40 is the at-sign: writing it literally starts a Razor expression.
+        insertAroundSelection('\x40' + el.getAttribute('data-mention') + ' ', '');
+    };
     // SECURITY: HTML escape helper to prevent XSS in error messages
     function escapeHtml(text) {
         if (!text) return '';

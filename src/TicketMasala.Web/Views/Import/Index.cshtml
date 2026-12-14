@@ -41,7 +41,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
         document.getElementById('uploadForm').addEventListener('submit', function() {
             var btn = document.getElementById('btnSubmit');
             var spinner = document.getElementById('spinner');

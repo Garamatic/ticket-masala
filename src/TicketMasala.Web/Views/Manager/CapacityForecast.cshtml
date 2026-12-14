@@ -63,7 +63,7 @@
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
         var ctx = document.getElementById("forecastChart");
         var myLineChart = new Chart(ctx, {
             type: 'line',

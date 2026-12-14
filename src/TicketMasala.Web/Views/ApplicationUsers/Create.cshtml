@@ -111,7 +111,7 @@
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     
-    <script>
+    <script nonce="@(Context.Items["csp-nonce"])">
         $(document).ready(function() {
             function toggleEmployeeFields() {
                 var role = $('#roleSelect').val();

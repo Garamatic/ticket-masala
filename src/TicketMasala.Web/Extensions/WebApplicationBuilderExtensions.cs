@@ -270,15 +270,28 @@ public static class WebApplicationBuilderExtensions
 
         // Read at options-resolution time rather than here, so configuration that
         // arrives later (test hosts, environment overrides) is honoured.
+        //
+        // VULN-62: an empty trust list is not "trust nobody". With KnownProxies and
+        // KnownIPNetworks both empty the middleware applies the headers from any
+        // peer, so a caller picks its own client address — and the rate limiters
+        // partition on it. Measured: an unnamed peer sending X-Forwarded-For made
+        // the app see that address. With no proxy named, the feature is off.
         builder.Services.AddOptions<ForwardedHeadersOptions>()
             .Configure<IConfiguration>((options, configuration) =>
             {
-                foreach (var entry in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? Array.Empty<string>())
+                var proxies = TicketMasala.Web.Security.ForwardedHeaderTrust.ParseProxies(
+                    configuration.GetSection(TicketMasala.Web.Security.ForwardedHeaderTrust.ConfigurationSection)
+                        .Get<string[]>());
+
+                foreach (var proxy in proxies)
                 {
-                    if (System.Net.IPAddress.TryParse(entry, out var proxy))
-                    {
-                        options.KnownProxies.Add(proxy);
-                    }
+                    options.KnownProxies.Add(proxy);
+                }
+
+                if (!TicketMasala.Web.Security.ForwardedHeaderTrust.IsEnabled(proxies))
+                {
+                    options.ForwardedHeaders =
+                        Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.None;
                 }
             });
 

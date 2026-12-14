@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -100,6 +101,9 @@ public static class WebApplicationBuilderExtensions
                 .Build();
         });
 
+        var absoluteSessionLifetime =
+            TicketMasala.Web.Security.AbsoluteSessionPolicy.LifetimeFrom(builder.Configuration);
+
         builder.Services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.HttpOnly = true;
@@ -111,6 +115,34 @@ public static class WebApplicationBuilderExtensions
             options.LoginPath = "/Identity/Account/Login";
             options.AccessDeniedPath = "/Identity/Account/AccessDenied";
             options.SlidingExpiration = true;
+
+            // Sliding expiration alone renews the cookie for as long as it is used,
+            // so a stolen one never dies. Stamp the sign-in instant into the ticket
+            // (items survive sliding renewal and the security-stamp refresh) and
+            // refuse anything past the absolute cap (T-31).
+            options.Events.OnSigningIn = context =>
+            {
+                context.Properties.Items[TicketMasala.Web.Security.AbsoluteSessionPolicy.StartedAtItemKey] =
+                    DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+                return Task.CompletedTask;
+            };
+
+            options.Events.OnValidatePrincipal = async context =>
+            {
+                var startedAt = context.Properties.Items.TryGetValue(
+                        TicketMasala.Web.Security.AbsoluteSessionPolicy.StartedAtItemKey, out var value)
+                    ? value
+                    : null;
+
+                if (!TicketMasala.Web.Security.AbsoluteSessionPolicy.HasExpired(
+                        startedAt, DateTimeOffset.UtcNow, absoluteSessionLifetime))
+                {
+                    return;
+                }
+
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            };
         });
 
         return builder;

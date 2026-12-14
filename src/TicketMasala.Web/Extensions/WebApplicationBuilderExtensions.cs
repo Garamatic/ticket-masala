@@ -77,6 +77,11 @@ public static class WebApplicationBuilderExtensions
             .AddScheme<TicketMasala.Web.Security.ApiKeyAuthenticationSchemeOptions, TicketMasala.Web.Security.ApiKeyAuthenticationHandler>(
                 "ApiKey", options => { });
 
+        // Who an agent tool call is made for (AI-03). Singleton: it only holds the
+        // signing key, and the handler resolves it per request.
+        builder.Services.AddSingleton<TicketMasala.Web.Security.IAgentDelegationService,
+            TicketMasala.Web.Security.AgentDelegationService>();
+
 
         // Authorization
         builder.Services.AddAuthorization(options =>
@@ -321,17 +326,12 @@ public static class WebApplicationBuilderExtensions
             // logins anywhere would lock the login page for everyone — a denial of
             // service wearing a control's clothes. Partitioning keeps the cap on
             // the attacker.
-            options.AddPolicy("login", context =>
-                RateLimitPartition.GetSlidingWindowLimiter(
-                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new SlidingWindowRateLimiterOptions
-                    {
-                        PermitLimit = loginPermitLimit,
-                        Window = TimeSpan.FromMinutes(15),
-                        SegmentsPerWindow = 3,
-                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        QueueLimit = 0,
-                    }));
+            // Page loads and login attempts get separate budgets: see
+            // LoginRateLimitPolicy for why one shared bucket locked the sign-in
+            // page out after a handful of reloads.
+            options.AddPolicy(
+                Infrastructure.RateLimiting.LoginRateLimitPolicy.Name,
+                context => Infrastructure.RateLimiting.LoginRateLimitPolicy.Partition(context, loginPermitLimit));
 
             options.AddTokenBucketLimiter("general", opt =>
             {

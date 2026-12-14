@@ -796,6 +796,7 @@
 }
 
 <div class="container-fluid py-4">
+@Html.AntiForgeryToken()
     <div class="row justify-content-center">
         <div class="col-12 col-xl-11">
             <div class="agent-layout" id="agentLayout">
@@ -954,6 +955,9 @@
     // stays on the server (AgentProxyController), because a key in this page is a
     // key in every visitor's DevTools.
     const agentApi = '/api/agent';
+    // The chat POST and the thread DELETE change state (the agent creates and
+    // resolves tickets through its tools), so both carry the antiforgery token.
+    const agentCsrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
     let currentThreadId = localStorage.getItem('agentchat_thread_id') || ('web-' + Math.random().toString(36).slice(2, 10));
     let isTyping = false;
     let currentEventSource = null;
@@ -1152,7 +1156,10 @@
         try {
             const response = await fetch(`${agentApi}/chat/stream`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': agentCsrfToken
+                },
                 body: JSON.stringify({ message, thread_id: currentThreadId, model: selectedModel })
             });
 
@@ -1424,7 +1431,8 @@
         if (!confirm('Delete this conversation?')) return;
         try {
             const resp = await fetch(`${agentApi}/threads/${encodeURIComponent(threadId)}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                headers: { 'RequestVerificationToken': agentCsrfToken }
             });
             if (resp.ok) {
                 if (threadId === currentThreadId) {

@@ -41,6 +41,7 @@ public class WorkItemsController : ControllerBase
     /// Get all work items.
     /// </summary>
     [HttpGet]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Admin,Employee")]
     [ProducesResponseType(typeof(IEnumerable<WorkItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
     {
@@ -52,6 +53,7 @@ public class WorkItemsController : ControllerBase
     /// Get a specific work item by ID.
     /// </summary>
     [HttpGet("{id}")]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Admin,Employee")]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id)
@@ -64,9 +66,33 @@ public class WorkItemsController : ControllerBase
     }
 
     /// <summary>
+    /// Read only the fields needed to address a notification for a ticket.
+    /// The shared service credential cannot use the general work-item endpoint.
+    /// </summary>
+    [HttpGet("{id}/notification-recipient")]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Service,Admin,Employee")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetNotificationRecipient(Guid id)
+    {
+        var ticket = await _ticketRepository.GetByIdAsync(id);
+        if (ticket == null)
+            return NotFound();
+
+        return Ok(new
+        {
+            id = ticket.Guid,
+            customerEmail = ticket.Customer?.Email,
+            customerName = ticket.Customer?.Name,
+            title = ticket.Title
+        });
+    }
+
+    /// <summary>
     /// Create a new work item.
     /// </summary>
     [HttpPost]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Admin,Employee")]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(WorkItemDto workItem)
@@ -136,6 +162,7 @@ public class WorkItemsController : ControllerBase
     /// Update an existing work item.
     /// </summary>
     [HttpPut("{id}")]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Admin,Employee")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(Guid id, WorkItemDto workItem)
@@ -162,6 +189,7 @@ public class WorkItemsController : ControllerBase
     /// Delete a work item.
     /// </summary>
     [HttpDelete("{id}")]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Admin,Employee")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id)
@@ -178,6 +206,7 @@ public class WorkItemsController : ControllerBase
     /// Resolve a work item (mark as completed with resolution notes and billable amount).
     /// </summary>
     [HttpPost("{id}/resolve")]
+    [Authorize(AuthenticationSchemes = "Identity.Application,ApiKey", Roles = "Admin,Employee")]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

@@ -190,7 +190,6 @@ public class UploadAndCsrfSecurityTests
         var mvcControllers = webAssembly.GetTypes()
             .Where(t => t.IsClass && !t.IsAbstract && typeof(Controller).IsAssignableFrom(t))
             .Where(t => t.GetCustomAttribute<ApiControllerAttribute>() == null)
-            .Where(t => t != typeof(AgentProxyController))
             .ToList();
 
         var missing = new List<string>();

@@ -35,7 +35,10 @@ public class WorkItemsApiFunctionalTests : IClassFixture<CustomWebApplicationFac
         };
     }
 
-    private HttpClient CreateAuthenticatedClient()
+    // The work-items API is the staff surface: since AI-03 it requires a staff
+    // identity rather than "any authenticated principal", so the calls below are
+    // made as an Employee.
+    private HttpClient CreateAuthenticatedClient(string role = "Employee")
     {
         return _factory.WithWebHostBuilder(builder =>
         {
@@ -49,7 +52,7 @@ public class WorkItemsApiFunctionalTests : IClassFixture<CustomWebApplicationFac
                         var claims = new[] {
                             new Claim(ClaimTypes.Name, "WorkItem Tester"),
                             new Claim(ClaimTypes.NameIdentifier, "work-item-test-user-id"),
-                            new Claim(ClaimTypes.Role, "Customer")
+                            new Claim(ClaimTypes.Role, role)
                         };
                         var identity = new ClaimsIdentity(claims, scheme);
                         var principal = new ClaimsPrincipal(identity);

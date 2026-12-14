@@ -128,12 +128,31 @@ public static class FileContentInspector
     /// </summary>
     public static string DetectContentType(IFormFile file)
     {
-        var extension = Path.GetExtension(Path.GetFileName(file.FileName ?? string.Empty)).ToLowerInvariant();
-
         using var stream = file.OpenReadStream();
+        return DetectContentType(stream, file.FileName);
+    }
+
+    /// <summary>
+    /// Same decision, taken from a stored file rather than an upload. Rows
+    /// written before content inspection existed carry whatever type the
+    /// uploader sent, so the serving path re-derives it instead of trusting the
+    /// column. The stream is left where it was found.
+    /// </summary>
+    public static string DetectContentType(Stream stream, string? fileName = null)
+    {
+        var origin = stream.CanSeek ? stream.Position : 0;
+
         var header = new byte[HeaderLength];
         var read = ReadFully(stream, header);
-        var detected = read == 0 ? DetectedKind.Unknown : Detect(header.AsSpan(0, read), stream);
+
+        if (stream.CanSeek)
+            stream.Position = origin;
+
+        if (read == 0)
+            return "application/octet-stream";
+
+        var extension = Path.GetExtension(Path.GetFileName(fileName ?? string.Empty)).ToLowerInvariant();
+        var detected = Detect(header.AsSpan(0, read), stream);
 
         return detected switch
         {

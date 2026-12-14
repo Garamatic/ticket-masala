@@ -134,6 +134,104 @@ public class UploadAndCsrfSecurityTests
         Assert.Equal("image/png", FileContentInspector.DetectContentType(file));
     }
 
+    private async Task<(TicketAttachmentsController ctrl, MasalaDbContext ctx, Guid docId)> SeedDocumentAsync(
+        byte[] storedBytes, string storedContentType, string fileName)
+    {
+        var options = new DbContextOptionsBuilder<MasalaDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        var context = new MasalaDbContext(options);
+
+        var ticket = new Ticket
+        {
+            Guid = Guid.NewGuid(),
+            Title = "Test",
+            Description = "Desc",
+            CustomerId = "cust-1"
+        };
+        var doc = new Document
+        {
+            Id = Guid.NewGuid(),
+            TicketId = ticket.Guid,
+            FileName = fileName,
+            StoredFileName = "stored.bin",
+            ContentType = storedContentType,
+            IsPublic = true
+        };
+        context.Tickets.Add(ticket);
+        context.Documents.Add(doc);
+        await context.SaveChangesAsync();
+
+        var storage = new Mock<IFileStorageService>();
+        storage.Setup(s => s.RetrieveFileAsync("stored.bin"))
+            .ReturnsAsync(() => new MemoryStream(storedBytes));
+
+        var controller = new TicketAttachmentsController(
+            storage.Object,
+            context,
+            Mock.Of<ILogger<TicketAttachmentsController>>(),
+            Mock.Of<ISystemClock>());
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                {
+                    new Claim(ClaimTypes.NameIdentifier, "cust-1"),
+                    new Claim(ClaimTypes.Role, Constants.RoleCustomer)
+                }, "mock"))
+            }
+        };
+
+        return (controller, context, doc.Id);
+    }
+
+    [Fact]
+    public async Task Preview_TrustsTheBytes_WhenTheStoredRowSaysImagePngButHoldsHtml()
+    {
+        // A row written before content inspection carries whatever the uploader
+        // sent. Preview must not render it inline on the strength of the column.
+        var (ctrl, ctx, docId) = await SeedDocumentAsync(
+            Encoding.UTF8.GetBytes("<script>alert(1)</script>"), "image/png", "photo.png");
+        using var _ = ctx;
+
+        var result = await ctrl.Preview(docId);
+
+        var file = Assert.IsType<FileStreamResult>(result);
+        // Served as visible text, not as image/png (the column) and not as HTML.
+        Assert.Equal("text/plain", file.ContentType);
+    }
+
+    [Fact]
+    public async Task Preview_SniffsAPngThatTheStoredRowUnderstates()
+    {
+        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52 };
+        var (ctrl, ctx, docId) = await SeedDocumentAsync(pngBytes, "text/html", "photo.png");
+        using var _ = ctx;
+
+        var result = await ctrl.Preview(docId);
+
+        var file = Assert.IsType<FileStreamResult>(result);
+        Assert.Equal("image/png", file.ContentType);
+    }
+
+    [Fact]
+    public async Task Download_UsesTheSniffedTypeAndStripsHeaderBreakingCharacters()
+    {
+        // Stored type deliberately wrong: only sniffing the file yields text/plain.
+        var (ctrl, ctx, docId) = await SeedDocumentAsync(
+            Encoding.UTF8.GetBytes("plain notes"), "image/png", "notes\"\r\nX-Injected: 1.txt");
+        using var _ = ctx;
+
+        var result = await ctrl.Download(docId);
+
+        var file = Assert.IsType<FileStreamResult>(result);
+        Assert.Equal("text/plain", file.ContentType);
+        Assert.DoesNotContain("\r", file.FileDownloadName);
+        Assert.DoesNotContain("\n", file.FileDownloadName);
+        Assert.DoesNotContain("\"", file.FileDownloadName);
+    }
+
     [Fact]
     public async Task TicketAttachmentsController_StoresTheSniffedTypeNotTheClientClaim()
     {

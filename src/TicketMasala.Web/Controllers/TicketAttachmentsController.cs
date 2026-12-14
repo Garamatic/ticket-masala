@@ -41,6 +41,16 @@ public class TicketAttachmentsController : Controller
         _clock = clock;
     }
 
+    /// <summary>
+    /// A display name is client-supplied. Strip the characters that could break
+    /// out of a Content-Disposition value.
+    /// </summary>
+    private static string SafeDisplayName(string fileName) =>
+        Path.GetFileName(fileName ?? string.Empty)
+            .Replace("\"", string.Empty)
+            .Replace("\r", string.Empty)
+            .Replace("\n", string.Empty);
+
     private bool CanAccessTicket(Ticket ticket)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
@@ -153,7 +163,11 @@ public class TicketAttachmentsController : Controller
         try
         {
             var stream = await _fileStorage.RetrieveFileAsync(doc.StoredFileName);
-            return File(stream, doc.ContentType, doc.FileName);
+
+            // The stored column may predate content inspection (it was
+            // attacker-chosen then), so the type is re-derived from the file.
+            var servedType = FileContentInspector.DetectContentType(stream, doc.FileName);
+            return File(stream, servedType, SafeDisplayName(doc.FileName));
         }
         catch (FileNotFoundException)
         {
@@ -174,18 +188,23 @@ public class TicketAttachmentsController : Controller
         try
         {
             var stream = await _fileStorage.RetrieveFileAsync(doc.StoredFileName);
-            var safeFileName = Path.GetFileName(doc.FileName)
-                .Replace("\"", string.Empty)
-                .Replace("\r", string.Empty)
-                .Replace("\n", string.Empty);
+            var safeFileName = SafeDisplayName(doc.FileName);
 
-            if (!SafeInlineContentTypes.Contains(doc.ContentType))
+            // Base the decision on the bytes, not on the stored column: a row
+            // written before content inspection carries the uploader's claim.
+            var servedType = FileContentInspector.DetectContentType(stream, doc.FileName);
+
+            // Two ways a file is not safe to render: the bytes are not a type we
+            // render, or the name is an extension this application does not accept
+            // at all (a .html attachment is a download, whatever it contains).
+            var extensionAccepted = FileContentInspector.CanonicalContentType(doc.FileName) != null;
+            if (!extensionAccepted || !SafeInlineContentTypes.Contains(servedType))
             {
                 return File(stream, "application/octet-stream", safeFileName);
             }
 
             Response.Headers.Append("Content-Disposition", $"inline; filename=\"{safeFileName}\"");
-            return File(stream, doc.ContentType);
+            return File(stream, servedType);
         }
         catch (FileNotFoundException)
         {

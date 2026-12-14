@@ -68,20 +68,34 @@ public class EmailIngestionHealthCheck : IHealthCheck
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
-        var imapServer = _configuration["EmailIngestion:ImapServer"];
-        var enabled = !string.IsNullOrEmpty(imapServer);
+        // This read `EmailIngestion:ImapServer`, a key nothing in this application
+        // writes, and the class was registered nowhere — a health check that could
+        // only ever report on a section that does not exist (T-05).
+        var settings = _configuration.GetSection(Configuration.EmailSettings.SectionName)
+            .Get<Configuration.EmailSettings>();
 
-        if (!enabled)
+        if (settings is not { Enabled: true })
+        {
+            // Healthy, not Degraded: polling no mailbox is the shipped
+            // configuration, and a check that always reports Degraded tells nobody
+            // anything. Degraded is reserved for "enabled and misconfigured".
+            return Task.FromResult(HealthCheckResult.Healthy(
+                "Email ingestion is disabled (EmailSettings:Enabled is not true)"));
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.Host))
         {
             return Task.FromResult(HealthCheckResult.Degraded(
-                "Email ingestion not configured"));
+                "Email ingestion is enabled but EmailSettings:Host is empty"));
         }
 
         return Task.FromResult(HealthCheckResult.Healthy(
-            "Email ingestion configured",
+            "Email ingestion is enabled and polls a configured mailbox",
             new Dictionary<string, object>
             {
-                { "ImapServer", imapServer ?? "N/A" }
+                { "Host", settings.Host },
+                { "RequireSenderAuthentication", settings.RequireSenderAuthentication },
+                { "AllowedSenderDomains", string.Join(",", settings.AllowedSenderDomains) }
             }));
     }
 }

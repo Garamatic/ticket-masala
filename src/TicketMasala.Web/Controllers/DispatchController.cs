@@ -78,9 +78,18 @@ public class DispatchController : Controller
     {
         try
         {
+            // The acting user must be a row that exists: `AuditLogEntry.UserId` is a
+            // foreign key, so an invented "system" identity fails the whole insert
+            // and the assignment is lost (found while fixing email ingestion, T-05).
+            var actorId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(actorId))
+            {
+                return Unauthorized();
+            }
+
             var assignResult = await _ticketLifecycle.ExecuteAsync(
                 new AssignTicketCommand(ticketGuid, agentId, projectGuid),
-                new TicketContext("system"));
+                new TicketContext(actorId));
 
             var success = assignResult.Success;
 

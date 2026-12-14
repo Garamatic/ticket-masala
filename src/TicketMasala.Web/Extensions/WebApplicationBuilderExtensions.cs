@@ -200,7 +200,11 @@ public static class WebApplicationBuilderExtensions
         });
 
         // Health Checks
-        builder.Services.AddHealthChecks();
+        // One check is registered, so /health reports something: email ingestion
+        // used to be represented by a class nobody registered reading a key nobody
+        // writes (T-05).
+        builder.Services.AddHealthChecks()
+            .AddCheck<Health.EmailIngestionHealthCheck>("email-ingestion");
 
         // Swagger
         builder.Services.AddEndpointsApiExplorer();

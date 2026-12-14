@@ -320,6 +320,12 @@ public class PortalsApiController : ControllerBase
         {
             HttpOnly = true,
             Secure = Request.IsHttps,
+            // Lax here, and Strict for the staff cookie, is not an inconsistency.
+            // The citizen's first request arrives by clicking a link in a mail
+            // client, and the redirect that follows inherits that initiator, so a
+            // Strict cookie would leave them appearing signed out on arrival. Lax
+            // sends the cookie on exactly that top-level navigation and nowhere
+            // else; the portal's state-changing calls are same-site POSTs.
             SameSite = SameSiteMode.Lax,
             Path = "/",
             MaxAge = SessionLifetime,

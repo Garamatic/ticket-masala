@@ -107,7 +107,14 @@ public static class WebApplicationBuilderExtensions
         builder.Services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.HttpOnly = true;
-            options.Cookie.SameSite = SameSiteMode.Lax;
+            // Strict, because nothing signs staff in from another site: there is no
+            // registered external identity provider, the login is a same-site form
+            // POST, and the mailed magic link issues the *portal* cookie, not this
+            // one. The record claimed Lax was required by that link — it governs a
+            // different cookie (T-31, VULN-61). The cost is real and small: a deep
+            // link followed from an external site arrives with no cookie, so the
+            // first request shows the login page.
+            options.Cookie.SameSite = SameSiteMode.Strict;
             options.Cookie.SecurePolicy = builder.Environment.IsProduction()
                 ? CookieSecurePolicy.Always
                 : CookieSecurePolicy.SameAsRequest;

@@ -46,6 +46,36 @@ public class ContentSecurityPolicyTests : IClassFixture<WebApplicationFactory<Pr
     }
 
     [Fact]
+    public async Task Nonce_needs_no_html_escaping_so_the_rendered_attribute_matches_the_header()
+    {
+        // views stamp the nonce as nonce="@Context.Items["csp-nonce"]", and Razor
+        // HTML-encodes attribute values. Standard base64 emits '+' and '/', so for
+        // roughly one response in three the attribute rendered as `&#x2B;…` and no
+        // longer matched the header byte for byte. A browser entity-decodes the
+        // attribute and accepted it either way; every textual check of the policy
+        // reported a mismatch that did not exist, which is how this surfaced as an
+        // intermittent failure in the live CSP checker. base64url keeps the value
+        // inside an alphabet Razor never escapes.
+        var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
+        var alphabet = new System.Text.RegularExpressions.Regex("^[A-Za-z0-9_-]+$");
+
+        for (int attempt = 0; attempt < 200; attempt++)
+        {
+            var context = new DefaultHttpContext();
+            await middleware.InvokeAsync(context);
+
+            var nonce = (string)context.Items[SecurityHeadersMiddleware.NonceItemKey]!;
+            Assert.Matches(alphabet, nonce);
+            Assert.DoesNotContain("+", nonce);
+            Assert.DoesNotContain("/", nonce);
+            Assert.DoesNotContain("=", nonce);
+
+            var header = context.Response.Headers["Content-Security-Policy"].ToString();
+            Assert.Contains($"'nonce-{nonce}'", header);
+        }
+    }
+
+    [Fact]
     public async Task Script_directive_has_no_unsafe_inline_or_eval()
     {
         var (policy, _) = await FetchPolicy();

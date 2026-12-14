@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace TicketMasala.Web.Middleware;
 
@@ -32,7 +33,13 @@ public class SecurityHeadersMiddleware
         // the page. 'unsafe-eval' is gone too: nothing in the application calls
         // eval, Function() or setTimeout with a string, and leaving it in meant a
         // payload needed only one gadget rather than a nonce match.
-        var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+        // base64url, without padding, and 128 bits of entropy: the CSP nonce
+        // grammar accepts '-' and '_', while standard base64 emits '+' and '/',
+        // which Razor HTML-encodes when the view stamps the attribute. A browser
+        // decodes the entity and matches either way, but the rendered bytes then
+        // disagree with the header for roughly one response in three, so every
+        // textual check of the policy reports a mismatch that is not there.
+        var nonce = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(16));
         context.Items[NonceItemKey] = nonce;
 
         // Content Security Policy - prevents XSS and data injection attacks

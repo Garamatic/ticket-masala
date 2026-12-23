@@ -51,6 +51,8 @@ public class Program
             throw new InvalidOperationException(
                 "Gatekeeper:ApiKey must be configured. Set it via environment variable or appsettings.json");
         }
+        var expectedApiKeyHash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(apiKey));
 
         // Inbound event-type contract (VULN-74).
         //
@@ -103,8 +105,15 @@ public class Program
         {
             var remoteIp = context.Connection.RemoteIpAddress;
 
-            if (!context.Request.Headers.TryGetValue("X-Api-Key", out var extractedValue) ||
-                extractedValue != apiKey)
+            if (!context.Request.Headers.TryGetValue("X-Api-Key", out var extractedValue))
+            {
+                logger.LogWarning("Unauthorized ingestion attempt from {RemoteIp}", remoteIp);
+                return Results.Unauthorized();
+            }
+            var suppliedHash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(extractedValue.ToString()));
+            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                    suppliedHash, expectedApiKeyHash))
             {
                 logger.LogWarning("Unauthorized ingestion attempt from {RemoteIp}", remoteIp);
                 return Results.Unauthorized();

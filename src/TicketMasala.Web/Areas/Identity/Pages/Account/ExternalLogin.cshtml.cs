@@ -141,6 +141,13 @@ public class ExternalLoginModel : PageModel
 
     public async Task<IActionResult> OnPostConfirmationAsync(string returnUrl = null)
     {
+        // This creates an account too, so it follows the same switch as Register.
+        if (!TicketMasala.Web.Security.SelfRegistration.IsEnabled(
+                HttpContext.RequestServices.GetRequiredService<IConfiguration>()))
+        {
+            return NotFound();
+        }
+
         returnUrl = returnUrl ?? Url.Content("~/");
         // Get the information about the user from the external login provider
         var info = await _signInManager.GetExternalLoginInfoAsync();

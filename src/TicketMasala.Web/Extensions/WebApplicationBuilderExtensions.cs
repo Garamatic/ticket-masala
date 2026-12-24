@@ -69,6 +69,9 @@ public static class WebApplicationBuilderExtensions
             options.Lockout.AllowedForNewUsers = true;
             options.User.RequireUniqueEmail = true;
             options.SignIn.RequireConfirmedEmail = true;
+            // The register and external-login pages test this one, not the line above,
+            // before signing a new account in (VULN-16).
+            options.SignIn.RequireConfirmedAccount = true;
         })
             .AddEntityFrameworkStores<MasalaDbContext>()
             .AddDefaultTokenProviders()

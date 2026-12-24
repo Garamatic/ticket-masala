@@ -90,10 +90,10 @@ namespace TicketMasala.Web.Engine.Core
                 .CountAsync();
         }
 
-        public async Task MarkAsReadAsync(Guid notificationId)
+        public async Task MarkAsReadAsync(Guid notificationId, string userId)
         {
             var notification = await _context.Notifications.FindAsync(notificationId);
-            if (notification != null && !notification.IsRead)
+            if (notification != null && notification.UserId == userId && !notification.IsRead)
             {
                 notification.IsRead = true;
                 await _context.SaveChangesAsync();

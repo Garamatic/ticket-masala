@@ -11,6 +11,7 @@ using TicketMasala.Web.Abstractions;
 using TicketMasala.Web.Engine.GERDA.Tickets;
 using TicketMasala.Web.Engine.GERDA.Tickets.Lifecycle;
 using TicketMasala.Web.Repositories;
+using TicketMasala.Web.Security;
 using TicketMasala.Web.ViewModels.Api;
 using TicketMasala.Web.ViewModels.Tickets;
 
@@ -205,7 +206,7 @@ public class TicketsApiController : ControllerBase
 
     /// <summary>Get all tickets.</summary>
     [HttpGet]
-    [Authorize]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     [Obsolete("Use /api/v1/work-items endpoints instead")]
     [ProducesResponseType(typeof(IEnumerable<TicketViewModel>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<TicketViewModel>>> GetAll()
@@ -216,7 +217,7 @@ public class TicketsApiController : ControllerBase
 
     /// <summary>Get a specific ticket by ID.</summary>
     [HttpGet("{id:guid}")]
-    [Authorize]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     [Obsolete("Use /api/v1/work-items endpoints instead")]
     [ProducesResponseType(typeof(TicketDetailsViewModel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -234,7 +235,7 @@ public class TicketsApiController : ControllerBase
 
     /// <summary>Create a new WorkItem.</summary>
     [HttpPost("create")]
-    [Authorize]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     [ProducesResponseType(typeof(WorkItemResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<WorkItemResponse>> CreateWorkItem(
@@ -288,7 +289,7 @@ public class TicketsApiController : ControllerBase
 
     /// <summary>Resolve a ticket and optionally attach a billable amount.</summary>
     [HttpPost("{id:guid}/resolve")]
-    [Authorize]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

@@ -24,6 +24,7 @@ using TicketMasala.Domain.Entities;
 namespace TicketMasala.Web.Areas.Identity.Pages.Account;
 
 [AllowAnonymous]
+[TicketMasala.Web.Security.RequiresSelfRegistration]
 [EnableRateLimiting("login")]
 public class RegisterModel : PageModel
 {

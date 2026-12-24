@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TicketMasala.Web.Engine.GERDA.Tickets;
 using TicketMasala.Web.Engine.GERDA.Tickets.Lifecycle;
+using TicketMasala.Web.Security;
 
 namespace TicketMasala.Web.Controllers;
 
@@ -40,6 +41,7 @@ public class TicketWorkflowController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     public async Task<IActionResult> AssignToRecommended(Guid ticketGuid, string agentId)
     {
         var userId = GetCurrentUserId();
@@ -78,10 +80,16 @@ public class TicketWorkflowController : Controller
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
+        var ticket = await _ticketReadService.GetTicketForEditAsync(id);
+        if (ticket == null)
+            return NotFound();
+        if (!User.CanViewTicket(ticket))
+            return Forbid();
+
         try
         {
             var result = await _ticketLifecycle.ExecuteAsync(
-                new AddCommentCommand(id, commentBody, isInternal),
+                new AddCommentCommand(id, commentBody, isInternal && User.IsStaff()),
                 new TicketContext(userId));
 
             if (!result.Success)
@@ -97,7 +105,8 @@ public class TicketWorkflowController : Controller
             {
                 var ticketDetails = await _ticketReadService.GetTicketDetailsAsync(id);
                 return ticketDetails != null
-                    ? PartialView("_CommentListPartial", ticketDetails.Comments)
+                    ? PartialView("_CommentListPartial",
+                        ticketDetails.Comments.Where(c => !c.IsInternal || User.IsStaff()).ToList())
                     : StatusCode(500, "Ticket not found");
             }
 
@@ -121,6 +130,12 @@ public class TicketWorkflowController : Controller
         var userId = GetCurrentUserId();
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
+
+        var ticket = await _ticketReadService.GetTicketForEditAsync(id);
+        if (ticket == null)
+            return NotFound();
+        if (!User.CanViewTicket(ticket))
+            return Forbid();
 
         var result = await _ticketLifecycle.ExecuteAsync(
             new RequestReviewCommand(id),
@@ -146,6 +161,7 @@ public class TicketWorkflowController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     public async Task<IActionResult> SubmitReview(Guid id, int score, string feedback, bool approve)
     {
         var userId = GetCurrentUserId();

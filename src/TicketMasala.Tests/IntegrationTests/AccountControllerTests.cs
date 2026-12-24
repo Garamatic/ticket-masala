@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
@@ -35,10 +36,11 @@ public class AccountControllerTests : IClassFixture<CustomWebApplicationFactory>
     public async Task RegisterPage_ReturnsSuccessStatusCode()
     {
         // Arrange
-        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            AllowAutoRedirect = false
-        });
+        var client = _factory.WithWebHostBuilder(b => b.UseSetting("Registration:Enabled", "true"))
+            .CreateClient(new WebApplicationFactoryClientOptions
+            {
+                AllowAutoRedirect = false
+            });
 
         // Act
         var response = await client.GetAsync("/Identity/Account/Register");

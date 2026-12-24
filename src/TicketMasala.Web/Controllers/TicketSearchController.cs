@@ -59,7 +59,11 @@ public class TicketSearchController : Controller
     [HttpGet]
     public async Task<IActionResult> LoadFilter(Guid id)
     {
-        var filter = await _savedFilterService.GetFilterAsync(id);
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userId))
+            return Unauthorized();
+
+        var filter = await _savedFilterService.GetFilterAsync(id, userId);
         if (filter == null)
             return NotFound();
 

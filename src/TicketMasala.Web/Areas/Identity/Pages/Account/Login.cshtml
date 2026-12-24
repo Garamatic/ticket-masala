@@ -3,6 +3,7 @@
 @using Microsoft.Extensions.Localization
 @using TicketMasala.Web
 @using TicketMasala.Web.Resources
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject IStringLocalizer<SharedResource> Localizer
 
 @inject IWebHostEnvironment env
@@ -476,9 +477,12 @@
                     <a id="forgot-password" asp-page="./ForgotPassword">
                         <i class="fas fa-key me-1"></i>@Localizer["Forgot your password?"]
                     </a>
-                    <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl">
-                        <i class="fas fa-user-plus me-1"></i>@Localizer["Register as a new user"]
-                    </a>
+                    @if (TicketMasala.Web.Security.SelfRegistration.IsEnabled(Configuration))
+                    {
+                        <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl">
+                            <i class="fas fa-user-plus me-1"></i>@Localizer["Register as a new user"]
+                        </a>
+                    }
                 </div>
 
                 @if ((Model.ExternalLogins?.Count ?? 0) > 0)

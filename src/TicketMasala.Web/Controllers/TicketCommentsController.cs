@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TicketMasala.Web.Engine.GERDA.Tickets;
 using TicketMasala.Web.Engine.GERDA.Tickets.Lifecycle;
+using TicketMasala.Web.Security;
 
 namespace TicketMasala.Web.Controllers;
 
@@ -10,11 +11,16 @@ namespace TicketMasala.Web.Controllers;
 public class TicketCommentsController : Controller
 {
     private readonly ITicketLifecycle _ticketLifecycle;
+    private readonly ITicketReadService _ticketReadService;
     private readonly ILogger<TicketCommentsController> _logger;
 
-    public TicketCommentsController(ITicketLifecycle ticketLifecycle, ILogger<TicketCommentsController> logger)
+    public TicketCommentsController(
+        ITicketLifecycle ticketLifecycle,
+        ITicketReadService ticketReadService,
+        ILogger<TicketCommentsController> logger)
     {
         _ticketLifecycle = ticketLifecycle;
+        _ticketReadService = ticketReadService;
         _logger = logger;
     }
 
@@ -32,10 +38,16 @@ public class TicketCommentsController : Controller
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
+        var ticket = await _ticketReadService.GetTicketForEditAsync(id);
+        if (ticket == null)
+            return NotFound();
+        if (!User.CanViewTicket(ticket))
+            return Forbid();
+
         try
         {
             var result = await _ticketLifecycle.ExecuteAsync(
-                new AddCommentCommand(id, commentBody, isInternal),
+                new AddCommentCommand(id, commentBody, isInternal && User.IsStaff()),
                 new TicketContext(userId));
 
             if (!result.Success)
@@ -63,6 +75,12 @@ public class TicketCommentsController : Controller
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
+        var ticket = await _ticketReadService.GetTicketForEditAsync(id);
+        if (ticket == null)
+            return NotFound();
+        if (!User.CanViewTicket(ticket))
+            return Forbid();
+
         try
         {
             var result = await _ticketLifecycle.ExecuteAsync(
@@ -87,7 +105,7 @@ public class TicketCommentsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize(Roles = "Admin,Employee")]
+    [Authorize(Roles = TicketAccess.StaffRoles)]
     public async Task<IActionResult> SubmitReview(Guid id, int score, string feedback, bool approve)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);

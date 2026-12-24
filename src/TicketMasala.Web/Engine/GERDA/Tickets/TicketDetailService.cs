@@ -50,8 +50,17 @@ public class TicketDetailService : ITicketDetailService
             return null; // Return null to indicate "not found or not accessible" (don't leak existence)
         }
 
-        // Get recommended agent for unassigned tickets
-        if (string.IsNullOrWhiteSpace(viewModel.ResponsibleId))
+        // Internal notes and attachments are staff-to-staff. Dropped here rather than in the
+        // view, so the detail page and the AI summary built from this model both leave them out.
+        if (isCustomer)
+        {
+            viewModel.Comments = viewModel.Comments.Where(c => !c.IsInternal).ToList();
+            viewModel.Attachments = viewModel.Attachments
+                .Where(d => d.IsPublic || d.UploaderId == userId).ToList();
+        }
+
+        // Get recommended agent for unassigned tickets (staff only: it names colleagues and their load)
+        if (!isCustomer && string.IsNullOrWhiteSpace(viewModel.ResponsibleId))
         {
             try
             {

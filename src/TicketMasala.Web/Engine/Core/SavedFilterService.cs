@@ -24,9 +24,9 @@ public class SavedFilterService : ISavedFilterService
             .ToListAsync();
     }
 
-    public async Task<SavedFilter?> GetFilterAsync(Guid id)
+    public async Task<SavedFilter?> GetFilterAsync(Guid id, string userId)
     {
-        return await _context.SavedFilters.FindAsync(id);
+        return await _context.SavedFilters.FirstOrDefaultAsync(f => f.Id == id && f.UserId == userId);
     }
 
     public async Task<SavedFilter> SaveFilterAsync(string userId, string name, TicketSearchViewModel searchModel)

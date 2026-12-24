@@ -2,6 +2,7 @@
 @using TicketMasala.Domain.Entities
 @using TicketMasala.Domain.Common
 @using TicketMasala.Web
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
 @inject IWebHostEnvironment env
@@ -355,7 +356,10 @@
                             {
                                     <div class="d-flex gap-2">
                                         <a class="btn btn-outline-primary btn-sm" asp-area="Identity" asp-page="/Account/Login">@Localizer["Login"]</a>
-                                        <a class="btn btn-primary btn-sm" asp-area="Identity" asp-page="/Account/Register">@Localizer["Register"]</a>
+                                        @if (TicketMasala.Web.Security.SelfRegistration.IsEnabled(Configuration))
+                                        {
+                                            <a class="btn btn-primary btn-sm" asp-area="Identity" asp-page="/Account/Register">@Localizer["Register"]</a>
+                                        }
                                     </div>
                             }
                             </div>

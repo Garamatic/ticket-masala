@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Moq;
 using TicketMasala.Web.Controllers;
+using TicketMasala.Web.Engine.GERDA.Tickets;
 using TicketMasala.Web.Engine.GERDA.Tickets.Lifecycle;
 using Xunit;
 
@@ -17,14 +18,20 @@ public class TicketCommentsControllerTests
     public TicketCommentsControllerTests()
     {
         _mockTicketLifecycle = new Mock<ITicketLifecycle>();
+        var mockTicketReadService = new Mock<ITicketReadService>();
+        mockTicketReadService
+            .Setup(x => x.GetTicketForEditAsync(It.IsAny<Guid>()))
+            .ReturnsAsync((Guid id) => new TicketMasala.Domain.Entities.Ticket { Guid = id });
         var mockLogger = new Mock<Microsoft.Extensions.Logging.ILogger<TicketCommentsController>>();
 
-        _controller = new TicketCommentsController(_mockTicketLifecycle.Object, mockLogger.Object);
+        _controller = new TicketCommentsController(
+            _mockTicketLifecycle.Object, mockTicketReadService.Object, mockLogger.Object);
 
         // Set up user claims
         var user = new ClaimsPrincipal(new ClaimsIdentity(new Claim[]
         {
             new Claim(ClaimTypes.NameIdentifier, "test-user-id"),
+            new Claim(ClaimTypes.Role, "Employee"),
         }, "mock"));
 
         var context = new DefaultHttpContext { User = user };

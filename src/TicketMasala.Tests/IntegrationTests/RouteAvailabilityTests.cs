@@ -41,7 +41,6 @@ public class RouteAvailabilityTests : IClassFixture<WebApplicationFactory<Progra
     [Theory]
     [InlineData("/")]
     [InlineData("/Identity/Account/Login")]
-    [InlineData("/Identity/Account/Register")]
     public async Task PublicRoutes_ReturnSuccess(string url)
     {
         // Arrange

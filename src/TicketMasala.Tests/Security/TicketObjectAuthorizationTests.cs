@@ -446,4 +446,152 @@ public class TicketObjectAuthorizationTests : IClassFixture<CustomWebApplication
         Assert.Equal(HttpStatusCode.NotFound, stolen.StatusCode);
         Assert.Contains("secret-term", own.Headers.Location?.OriginalString ?? string.Empty);
     }
+
+    // --- Fields the form hides but the server must not trust (VULN-82) ----
+
+    private Guid ProjectOf(string customerId, string name)
+    {
+        var id = Guid.NewGuid();
+        WithDb(db =>
+        {
+            db.Projects.Add(new Project
+            {
+                Guid = id,
+                Name = name,
+                Description = name,
+                Status = Status.InProgress,
+                CustomerId = customerId,
+                CustomerIds = []
+            });
+            db.SaveChanges();
+        });
+        return id;
+    }
+
+    [Fact]
+    public async Task Customer_edit_changes_only_the_description()
+    {
+        var id = VictimTicket(out _);
+        var project = ProjectOf(Victim, $"own-{id:N}");
+        var foreign = ProjectOf(Attacker, $"foreign-{id:N}");
+        WithDb(db =>
+        {
+            db.Tickets.Single(t => t.Guid == id).ProjectGuid = project;
+            db.SaveChanges();
+        });
+        using var owner = ClientAs(Victim, "Customer");
+
+        await PostFormAsync(owner, $"/Ticket/Edit/{id}", new()
+        {
+            ["Guid"] = id.ToString(),
+            ["Description"] = "updated by its owner",
+            ["TicketStatus"] = "Completed",
+            ["CustomerId"] = Attacker,
+            ["ProjectGuid"] = foreign.ToString()
+        });
+
+        var ticket = Stored(id);
+        Assert.Equal("updated by its owner", ticket.Description);
+        Assert.Equal(Status.InProgress, ticket.TicketStatus);
+        Assert.Equal(Victim, ticket.CustomerId);
+        Assert.Equal(project, ticket.ProjectGuid);
+    }
+
+    [Fact]
+    public async Task Customer_edit_with_the_fields_the_page_sends_keeps_the_rest()
+    {
+        var id = VictimTicket(out _);
+        using var owner = ClientAs(Victim, "Customer");
+
+        await PostFormAsync(owner, $"/Ticket/Edit/{id}", new()
+        {
+            ["Guid"] = id.ToString(),
+            ["Description"] = "typo fixed"
+        });
+
+        var ticket = Stored(id);
+        Assert.Equal("typo fixed", ticket.Description);
+        Assert.Equal(Victim, ticket.CustomerId);
+        Assert.Equal(Status.InProgress, ticket.TicketStatus);
+    }
+
+    [Fact]
+    public async Task Staff_edit_still_changes_status_and_project()
+    {
+        var id = VictimTicket(out _);
+        var project = ProjectOf(Victim, $"staff-{id:N}");
+        using var staff = ClientAs(Staff, "Employee");
+
+        await PostFormAsync(staff, $"/Ticket/Edit/{id}", new()
+        {
+            ["Guid"] = id.ToString(),
+            ["Description"] = "triaged",
+            ["TicketStatus"] = "Completed",
+            ["CustomerId"] = Victim,
+            ["ProjectGuid"] = project.ToString()
+        });
+
+        var ticket = Stored(id);
+        Assert.Equal(Status.Completed, ticket.TicketStatus);
+        Assert.Equal(project, ticket.ProjectGuid);
+    }
+
+    [Fact]
+    public async Task Customer_create_page_lists_only_their_own_projects_and_no_staff()
+    {
+        var tag = Guid.NewGuid().ToString("N");
+        ProjectOf(Attacker, $"mine-{tag}");
+        var foreign = ProjectOf(Victim, $"theirs-{tag}");
+        using var client = ClientAs(Attacker, "Customer");
+
+        var page = await (await client.GetAsync($"/Ticket/Create?projectGuid={foreign}")).Content.ReadAsStringAsync();
+
+        Assert.Contains($"mine-{tag}", page);
+        Assert.DoesNotContain($"theirs-{tag}", page);
+        Assert.DoesNotContain("Sam Staff", page);
+    }
+
+    [Theory]
+    [InlineData("/Ticket/Create")]
+    [InlineData("/Portal/CreateTicket")]
+    public async Task Customer_cannot_file_a_ticket_into_another_customers_project(string url)
+    {
+        var tag = $"planted-{Guid.NewGuid():N}";
+        var foreign = ProjectOf(Victim, $"theirs-{tag}");
+        using var client = ClientAs(Attacker, "Customer");
+
+        await PostFormAsync(client, url, new()
+        {
+            ["Title"] = tag,
+            ["Description"] = tag,
+            ["ProjectGuid"] = foreign.ToString()
+        });
+
+        WithDb(db => Assert.False(db.Tickets.Any(t => t.ProjectGuid == foreign)));
+    }
+
+    [Theory]
+    [InlineData("/Ticket/Create")]
+    [InlineData("/Portal/CreateTicket")]
+    public async Task Customer_can_file_a_ticket_into_their_own_project_but_not_pick_the_assignee(string url)
+    {
+        var tag = $"own-{Guid.NewGuid():N}";
+        var own = ProjectOf(Attacker, tag);
+        using var client = ClientAs(Attacker, "Customer");
+
+        await PostFormAsync(client, url, new()
+        {
+            ["Title"] = tag,
+            ["Description"] = tag,
+            ["ProjectGuid"] = own.ToString(),
+            ["ResponsibleId"] = Staff
+        });
+
+        WithDb(db =>
+        {
+            var ticket = Assert.Single(db.Tickets.Where(t => t.ProjectGuid == own).ToList());
+            Assert.Equal(Attacker, ticket.CustomerId);
+            Assert.Null(ticket.ResponsibleId);
+        });
+    }
 }

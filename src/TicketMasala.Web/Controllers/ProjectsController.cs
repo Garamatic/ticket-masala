@@ -122,10 +122,11 @@ public class ProjectsController : Controller
                 }
             }
 
-            viewModel.CustomerList = (await _projectReadService.GetCustomerSelectListAsync()).ToList();
+            ViewBag.IsCustomer = User.IsInRole(Constants.RoleCustomer);
+            if (!User.IsInRole(Constants.RoleCustomer))
+                viewModel.CustomerList = (await _projectReadService.GetCustomerSelectListAsync()).ToList();
             viewModel.StakeholderList = (await _projectReadService.GetStakeholderSelectListAsync()).ToList();
             viewModel.TemplateList = (await _projectReadService.GetTemplateSelectListAsync()).ToList();
-            ViewBag.IsCustomer = isCustomer;
             return View(viewModel);
         }
         catch (Exception ex)
@@ -136,7 +137,9 @@ public class ProjectsController : Controller
 
             ModelState.AddModelError(string.Empty, "An error occurred while creating the project. Please try again.");
 
-            viewModel.CustomerList = (await _projectReadService.GetCustomerSelectListAsync()).ToList();
+            ViewBag.IsCustomer = User.IsInRole(Constants.RoleCustomer);
+            if (!User.IsInRole(Constants.RoleCustomer))
+                viewModel.CustomerList = (await _projectReadService.GetCustomerSelectListAsync()).ToList();
             viewModel.StakeholderList = (await _projectReadService.GetStakeholderSelectListAsync()).ToList();
             viewModel.TemplateList = (await _projectReadService.GetTemplateSelectListAsync()).ToList();
             return View(viewModel);

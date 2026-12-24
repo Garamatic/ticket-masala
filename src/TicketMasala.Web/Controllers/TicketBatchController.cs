@@ -6,6 +6,7 @@ using TicketMasala.Web.Abstractions;
 using TicketMasala.Web.Engine.GERDA.Tickets;
 using TicketMasala.Web.Engine.GERDA.Tickets.Lifecycle;
 using TicketMasala.Web.ViewModels.Tickets;
+using TicketMasala.Web.Security;
 
 namespace TicketMasala.Web.Controllers;
 
@@ -83,7 +84,7 @@ public class TicketBatchController : Controller
             {
                 var customerName = ticket.Customer != null ? $"{ticket.Customer.FirstName} {ticket.Customer.LastName}" : "Unknown";
                 var responsibleName = ticket.Responsible != null ? $"{ticket.Responsible.FirstName} {ticket.Responsible.LastName}" : "Not Assigned";
-                csv.AppendLine($"{ticket.Guid},\"{ticket.Description}\",{ticket.TicketStatus},\"{customerName}\",\"{responsibleName}\",{ticket.CreationDate:yyyy-MM-dd},{ticket.CompletionTarget:yyyy-MM-dd}");
+                csv.AppendLine($"{ticket.Guid},{CsvCell.Escape(ticket.Description)},{ticket.TicketStatus},{CsvCell.Escape(customerName)},{CsvCell.Escape(responsibleName)},{ticket.CreationDate:yyyy-MM-dd},{ticket.CompletionTarget:yyyy-MM-dd}");
             }
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(csv.ToString());

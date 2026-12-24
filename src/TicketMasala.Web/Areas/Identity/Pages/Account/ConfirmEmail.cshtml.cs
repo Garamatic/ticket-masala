@@ -15,6 +15,7 @@ using TicketMasala.Domain.Entities;
 
 namespace TicketMasala.Web.Areas.Identity.Pages.Account;
 
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class ConfirmEmailModel : PageModel
 {
     private readonly UserManager<ApplicationUser> _userManager;

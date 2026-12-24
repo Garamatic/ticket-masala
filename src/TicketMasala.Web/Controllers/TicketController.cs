@@ -152,6 +152,15 @@ public class TicketController : Controller
         if (User.IsInRole(Constants.RoleCustomer) && !string.IsNullOrEmpty(userId))
         {
             customerId = userId;
+            responsibleId = null;
+
+            // The context lists only this customer's own projects.
+            if (projectGuid.HasValue)
+            {
+                var own = await _ticketModule.GetCreateContextAsync(null, User, HttpContext.RequestAborted);
+                if (own.Projects?.Any(p => p.Value == projectGuid.Value.ToString()) != true)
+                    ModelState.AddModelError("projectGuid", "Unknown project");
+            }
         }
 
         if (string.IsNullOrWhiteSpace(customerId) && !User.IsInRole(Constants.RoleCustomer))

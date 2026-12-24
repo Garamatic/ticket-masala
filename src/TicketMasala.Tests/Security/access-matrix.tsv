@@ -1,0 +1,166 @@
+# method	action	allowed by the authorization layer	why this is safe (required when Customer or Anonymous can reach it)
+# Checked by AccessMatrixTests. Change a row only together with the attribute it describes.
+ANY	/Account/AccessDenied	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/ConfirmEmail	Anonymous	needs the token from the mailed link
+ANY	/Account/ConfirmEmailChange	Customer,Employee,Admin	needs the token from the mailed link
+ANY	/Account/ExternalLogin	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/ForgotPassword	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/ForgotPasswordConfirmation	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/Lockout	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/Login	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/LoginWith2fa	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/LoginWithRecoveryCode	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/Logout	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/ChangePassword	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/DeletePersonalData	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/Disable2fa	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/DownloadPersonalData	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/Email	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/EnableAuthenticator	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/ExternalLogins	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/GenerateRecoveryCodes	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/Index	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/PersonalData	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/ResetAuthenticator	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/SetPassword	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/ShowRecoveryCodes	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Manage/TwoFactorAuthentication	Customer,Employee,Admin	own account only: the page works on the signed-in user
+ANY	/Account/Register	Anonymous	404 unless Registration:Enabled (VULN-16)
+ANY	/Account/RegisterConfirmation	Anonymous	404 unless Registration:Enabled (VULN-16)
+ANY	/Account/ResendEmailConfirmation	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/ResetPassword	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Account/ResetPasswordConfirmation	Anonymous	sign-in and recovery pages have to work before signing in
+ANY	/Error	Anonymous	error page; shows no detail outside Development
+ANY	/health	Anonymous	liveness probe; reports check names and status
+ANY	/metrics	Anonymous	middleware demands METRICS_TOKEN before the endpoint (VULN-29)
+GET	/runtime-metrics	Admin
+ANY	Admin.Index	Admin
+GET	AgentIdentity.WhoAmI	Employee,Admin
+POST	AgentProxy.ChatStream	Employee,Admin
+DELETE	AgentProxy.DeleteThread	Employee,Admin
+GET	AgentProxy.Thread	Employee,Admin
+GET	AgentProxy.Threads	Employee,Admin
+ANY	BatchOperations.Index	Admin
+ANY	Culture.SetCulture	Anonymous	sets a language cookie
+POST	Customer.Delete	Admin
+ANY	Customer.Detail	Employee,Admin
+GET	Customer.Edit	Employee,Admin
+POST	Customer.Edit	Employee,Admin
+ANY	Customer.Index	Employee,Admin
+GET	Dashboard.CapacityForecast	Admin
+GET	Dashboard.TeamDashboard	Admin
+POST	Dispatch.AssignTicket	Admin
+POST	Dispatch.AutoDispatchTicket	Admin
+POST	Dispatch.BatchAssignTickets	Admin
+GET	Dispatch.DispatchBacklog	Admin
+POST	Dispatch.RetrainDispatchModel	Admin
+POST	Domain.SetDomain	Customer,Employee,Admin	sets a display-domain cookie; changes no data access
+ANY	Employee.Index	Employee,Admin
+ANY	Home.AgentChat	Customer,Employee,Admin	static page; the agent API behind it is staff-only
+ANY	Home.Demo	Anonymous	static demo page
+ANY	Home.Error	Anonymous	error page; shows no detail outside Development
+ANY	Home.Index	Anonymous	redirects anonymous to login; a customer gets counts of their own rows
+POST	Import.ExecuteImport	Employee,Admin
+GET	Import.Index	Employee,Admin
+POST	Import.Upload	Employee,Admin
+POST	Ingestion.Post	Admin
+ANY	KnowledgeBase.Create	Employee,Admin
+POST	KnowledgeBase.Create	Employee,Admin
+ANY	KnowledgeBase.Details	Customer,Employee,Admin	knowledge base is shared reading; there is no draft or internal flag on articles
+ANY	KnowledgeBase.Edit	Employee,Admin
+POST	KnowledgeBase.Edit	Employee,Admin
+ANY	KnowledgeBase.Index	Customer,Employee,Admin	knowledge base is shared reading; there is no draft or internal flag on articles
+POST	Manager.GenerateGoldenPath	Admin
+POST	Manager.GenerateRandomTicket	Admin
+ANY	Manager.Projects	Admin
+ANY	Notification.Index	Customer,Employee,Admin	filtered to, or checked against, the signed-in user id
+POST	Notification.MarkAllRead	Customer,Employee,Admin	filtered to, or checked against, the signed-in user id
+ANY	Notification.Read	Customer,Employee,Admin	filtered to, or checked against, the signed-in user id
+GET	Portal.CreateTicket	Customer	customer id forced; only own projects offered and accepted (VULN-82)
+POST	Portal.CreateTicket	Customer	customer id forced; only own projects offered and accepted (VULN-82)
+ANY	Portal.Index	Customer	customer id is forced to the signed-in user
+DELETE	PortalsApi.DeleteSession	Anonymous	reads or clears the caller's own session cookie
+GET	PortalsApi.GetSession	Anonymous	reads or clears the caller's own session cookie
+GET	PortalsApi.GetTickets	Anonymous	needs the portal secret and a signed session cookie; own tickets only
+GET	PortalsApi.Health	Anonymous	liveness probe; returns the time
+POST	PortalsApi.RequestSession	Anonymous	needs the portal secret; mails a login link, same answer for any address
+POST	PortalsApi.Submit	Anonymous	citizen intake without an account; rate limited
+GET	PortalsApi.VerifySession	Anonymous	needs the signed token from the mailed link
+GET	Projects.CreateFromTicket	Employee,Admin
+POST	Projects.CreateFromTicket	Employee,Admin
+POST	Projects.Delete	Admin
+GET	Projects.Details	Customer,Employee,Admin	CanAccessProject: a customer must own the project
+GET	Projects.Edit	Employee,Admin
+POST	Projects.Edit	Employee,Admin
+POST	Projects.GenerateAiRoadmap	Customer,Employee,Admin	CanAccessProject: a customer must own the project
+ANY	Projects.Index	Customer,Employee,Admin	customer id is forced to the signed-in user
+GET	Projects.NewProject	Customer,Employee,Admin	customer id is forced to the signed-in user
+POST	Projects.NewProject	Customer,Employee,Admin	customer id is forced to the signed-in user
+PATCH	ProjectsApi.AssignManager	Employee,Admin
+POST	ProjectsApi.Create	Employee,Admin
+DELETE	ProjectsApi.Delete	Admin
+POST	ProjectsApi.GenerateRoadmap	Employee,Admin
+GET	ProjectsApi.GetAll	Employee,Admin
+GET	ProjectsApi.GetByCustomer	Employee,Admin
+GET	ProjectsApi.GetById	Employee,Admin
+GET	ProjectsApi.GetStatistics	Employee,Admin
+GET	ProjectsApi.Search	Employee,Admin
+PATCH	ProjectsApi.UpdateStatus	Employee,Admin
+POST	ProjectTemplate.AddTicket	Admin
+ANY	ProjectTemplate.Create	Admin
+POST	ProjectTemplate.Create	Admin
+POST	ProjectTemplate.DeleteTicket	Admin
+ANY	ProjectTemplate.Edit	Admin
+POST	ProjectTemplate.Edit	Admin
+ANY	ProjectTemplate.Index	Admin
+GET	Seed.Debug	Admin
+GET	Seed.Index	Admin
+POST	Seed.RunSeed	Admin
+ANY	System.Index	Admin
+POST	System.ReloadConfiguration	Admin
+GET	Ticket.Create	Customer,Employee,Admin	customer id forced; only own projects offered and accepted (VULN-82)
+POST	Ticket.Create	Customer,Employee,Admin	customer id forced; only own projects offered and accepted (VULN-82)
+ANY	Ticket.Detail	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+GET	Ticket.Edit	Customer,Employee,Admin	Ticket.CanBeEditedBy; a customer changes only the wording (VULN-82)
+POST	Ticket.Edit	Customer,Employee,Admin	Ticket.CanBeEditedBy; a customer changes only the wording (VULN-82)
+POST	Ticket.GenerateAiSummary	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+ANY	Ticket.Index	Customer,Employee,Admin	customer id is forced to the signed-in user
+GET	TicketAttachments.Download	Customer,Employee,Admin	ticket ownership, and the file must be public or their own
+GET	TicketAttachments.Preview	Customer,Employee,Admin	ticket ownership, and the file must be public or their own
+POST	TicketAttachments.Upload	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+POST	TicketBatch.BatchAssign	Employee,Admin
+POST	TicketBatch.BatchStatus	Employee,Admin
+GET	TicketBatch.ExportTickets	Customer,Employee,Admin	customer id is forced to the signed-in user
+GET	TicketBatch.LogTime	Employee,Admin
+POST	TicketBatch.LogTime	Employee,Admin
+POST	TicketComments.AddComment	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+POST	TicketComments.RequestReview	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+POST	TicketComments.SubmitReview	Employee,Admin
+POST	TicketsApi.CreateExternalTicket	Anonymous	citizen intake without an account; rate limited
+POST	TicketsApi.CreateWorkItem	Employee,Admin
+GET	TicketsApi.GetAll	Employee,Admin
+GET	TicketsApi.GetById	Employee,Admin
+POST	TicketsApi.ResolveTicket	Employee,Admin
+POST	TicketsApi.SubmitTicket	Anonymous	citizen intake without an account; rate limited
+POST	TicketSearch.DeleteFilter	Customer,Employee,Admin	filtered to, or checked against, the signed-in user id
+GET	TicketSearch.Index	Customer,Employee,Admin	customer id is forced to the signed-in user
+GET	TicketSearch.LoadFilter	Customer,Employee,Admin	filtered to, or checked against, the signed-in user id
+POST	TicketSearch.SaveFilter	Customer,Employee,Admin	filtered to, or checked against, the signed-in user id
+POST	TicketWorkflow.AddComment	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+POST	TicketWorkflow.AssignToRecommended	Employee,Admin
+POST	TicketWorkflow.RequestReview	Customer,Employee,Admin	Ticket.CanBeViewedBy: a customer must own the ticket
+POST	TicketWorkflow.SubmitReview	Employee,Admin
+ANY	Users.Index	Admin
+POST	Users.ToggleLock	Admin
+POST	WorkContainers.Create	Employee,Admin
+DELETE	WorkContainers.Delete	Employee,Admin
+GET	WorkContainers.GetAll	Employee,Admin
+GET	WorkContainers.GetById	Employee,Admin
+PUT	WorkContainers.Update	Employee,Admin
+POST	WorkItems.Create	Employee,Admin
+DELETE	WorkItems.Delete	Employee,Admin
+GET	WorkItems.GetAll	Employee,Admin
+GET	WorkItems.GetById	Employee,Admin
+GET	WorkItems.GetNotificationRecipient	Employee,Admin,Service
+POST	WorkItems.Resolve	Employee,Admin
+PUT	WorkItems.Update	Employee,Admin

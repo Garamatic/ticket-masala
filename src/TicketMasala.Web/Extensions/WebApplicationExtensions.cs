@@ -142,7 +142,7 @@ public static class WebApplicationExtensions
                 gc_gen2 = GC.CollectionCount(2)
             };
             return Results.Json(metrics);
-        }).AllowAnonymous();
+        }).RequireAuthorization(policy => policy.RequireRole(TicketMasala.Domain.Common.Constants.RoleAdmin));
 
         return app;
     }

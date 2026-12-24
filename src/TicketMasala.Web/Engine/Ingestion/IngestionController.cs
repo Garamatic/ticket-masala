@@ -1,11 +1,14 @@
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TicketMasala.Domain.Common;
 using TicketMasala.Web.ViewModels.Ingestion;
 
 namespace TicketMasala.Web.Engine.Ingestion;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = Constants.RoleAdmin)]
 public class IngestionController : ControllerBase
 {
     private readonly Channel<IngestionWorkItem> _channel;

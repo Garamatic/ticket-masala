@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using TicketMasala.Domain.Entities;
 namespace TicketMasala.Web.Areas.Identity.Pages.Account;
 
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class LoginWithRecoveryCodeModel : PageModel
 {
     private readonly SignInManager<ApplicationUser> _signInManager;

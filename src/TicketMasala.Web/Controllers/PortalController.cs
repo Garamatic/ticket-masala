@@ -69,6 +69,12 @@ public class PortalController : Controller
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
+        if (model.ProjectGuid.HasValue && model.ProjectGuid != Guid.Empty
+            && !(await GetCustomerProjectsSelectList(userId!)).Any(p => p.Value == model.ProjectGuid.Value.ToString()))
+        {
+            ModelState.AddModelError(nameof(model.ProjectGuid), "Unknown project");
+        }
+
         if (!ModelState.IsValid)
         {
             model.Projects = await GetCustomerProjectsSelectList(userId!);

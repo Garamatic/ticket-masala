@@ -1,3 +1,4 @@
+using TicketMasala.Domain.Common;
 using TicketMasala.Domain.Entities;
 using TicketMasala.Domain.Repositories;
 using TicketMasala.Domain.Services;
@@ -82,6 +83,25 @@ internal class TicketLifecycleService : ITicketLifecycleService
         // IMPORTANT: The 'ticket' parameter should be a freshly loaded entity from the database.
         // Callers MUST load the ticket within the same unit of work to ensure optimistic concurrency works.
         // See TicketModule.UpdateAsync for the correct pattern.
+
+        // A customer may correct the wording, nothing else. The page hides the management
+        // fields from them, so what arrives is either absent (which used to blank the owner
+        // and reset the status) or forged.
+        var isStaff = command.ModifiedByRoles.Contains(Constants.RoleAdmin)
+            || command.ModifiedByRoles.Contains(Constants.RoleEmployee);
+        if (!isStaff)
+        {
+            ticket.UpdateDescription(command.Description, command.ModifiedByUserId);
+            if (command.CustomFields.Count > 0)
+            {
+                ticket.UpdateCustomFields(
+                    System.Text.Json.JsonSerializer.Serialize(command.CustomFields),
+                    command.ModifiedByUserId);
+            }
+
+            await _unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+            return;
+        }
 
         // Check status transition first (optimistic concurrency check)
         // This must happen before any modifications to prevent partial updates on conflict

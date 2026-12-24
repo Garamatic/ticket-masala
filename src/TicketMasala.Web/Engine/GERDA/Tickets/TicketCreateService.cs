@@ -48,9 +48,19 @@ public class TicketCreateService : ITicketCreateService
         var context = new TicketCreateContext
         {
             IsCustomer = isCustomer,
-            Employees = await _ticketReadService.GetEmployeeSelectListAsync().ConfigureAwait(false),
-            Projects = await _ticketReadService.GetProjectSelectListAsync().ConfigureAwait(false)
+            // Customers pick neither the assignee nor from other customers' projects.
+            Employees = isCustomer
+                ? []
+                : await _ticketReadService.GetEmployeeSelectListAsync().ConfigureAwait(false),
+            Projects = isCustomer
+                ? await _ticketReadService.GetCustomerProjectSelectListAsync(preselectedCustomerId ?? string.Empty).ConfigureAwait(false)
+                : await _ticketReadService.GetProjectSelectListAsync().ConfigureAwait(false)
         };
+
+        if (isCustomer && !context.Projects.Any(p => p.Value == projectGuid?.ToString()))
+        {
+            projectGuid = null;
+        }
 
         if (projectGuid.HasValue)
         {
@@ -58,7 +68,7 @@ public class TicketCreateService : ITicketCreateService
             if (project != null && project.ProjectDetails != null)
             {
                 context.PreselectedProjectId = project.ProjectDetails.Guid;
-                if (!string.IsNullOrEmpty(project.ProjectDetails.CustomerId))
+                if (!isCustomer && !string.IsNullOrEmpty(project.ProjectDetails.CustomerId))
                 {
                     preselectedCustomerId = project.ProjectDetails.CustomerId;
                 }

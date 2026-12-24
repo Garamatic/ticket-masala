@@ -64,12 +64,18 @@ public class Program
         // identity. "Unknown types pass through for forward-compatibility" is
         // the wrong side of that trade for a money path.
         //
+        // The default is ticket.created only. `ticket.resolved` was in it and is how the
+        // Odoo bridge bills: a holder of this machine key could mark any ticket resolved
+        // with a chosen amount and have an invoice posted, with no approval step
+        // (VULN-84). Resolution is published by ticket-masala itself; intake does not
+        // need it. A deployment that wants it (the demo seeder) says so explicitly.
+        //
         // Absent configuration means the intake contract only. Present-but-empty
         // means refuse everything: a typo in the deployment must not silently
         // open the door, so the two cases are distinguished rather than merged.
         var configuredEventTypes = builder.Configuration["Gatekeeper:AllowedEventTypes"];
         var allowedEventTypes = configuredEventTypes is null
-            ? new HashSet<string>(["ticket.created", "ticket.resolved"], StringComparer.OrdinalIgnoreCase)
+            ? new HashSet<string>(["ticket.created"], StringComparer.OrdinalIgnoreCase)
             : configuredEventTypes
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);

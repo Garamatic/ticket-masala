@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.5.11801.241 oobstable
+VisualStudioVersion = 18.5.11801.241
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
@@ -18,6 +18,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MailingService", "src\MailingService\MailingService.csproj", "{4BE4FEEF-BB43-C33A-F9A8-8A848E3F99D1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RabbitMqConnector", "src\RabbitMqConnector\RabbitMqConnector\RabbitMqConnector.csproj", "{489D0CCE-428C-33BE-EFF7-1E24855843CE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GatekeeperApi.Tests", "src\GatekeeperApi.Tests\GatekeeperApi.Tests.csproj", "{B6971926-B5EE-4512-AF37-BA09A278947F}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -113,6 +115,18 @@ Global
 		{489D0CCE-428C-33BE-EFF7-1E24855843CE}.Release|x64.Build.0 = Release|Any CPU
 		{489D0CCE-428C-33BE-EFF7-1E24855843CE}.Release|x86.ActiveCfg = Release|Any CPU
 		{489D0CCE-428C-33BE-EFF7-1E24855843CE}.Release|x86.Build.0 = Release|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Debug|x64.Build.0 = Debug|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Debug|x86.Build.0 = Debug|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Release|x64.ActiveCfg = Release|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Release|x64.Build.0 = Release|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Release|x86.ActiveCfg = Release|Any CPU
+		{B6971926-B5EE-4512-AF37-BA09A278947F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -125,6 +139,7 @@ Global
 		{81770BCF-EDA7-4F4F-BE2D-D73003E46A10} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{4BE4FEEF-BB43-C33A-F9A8-8A848E3F99D1} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{489D0CCE-428C-33BE-EFF7-1E24855843CE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{B6971926-B5EE-4512-AF37-BA09A278947F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {94608B29-ECDE-4827-8CF3-4FDEAF46BC64}
